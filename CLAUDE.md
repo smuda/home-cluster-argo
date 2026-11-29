@@ -90,3 +90,20 @@ touch the bootstrap chain.
 - Commits use Conventional Commits; keep the subject under 72 chars and
   do not add `Co-authored-by` lines.
 - Markdown wraps at 72 characters.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on `smuda/home-cluster-argo`, via `gh`.
+See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` and `docs/adr/`. See
+`docs/agents/domain.md`.

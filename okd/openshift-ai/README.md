@@ -225,3 +225,11 @@ operator `api/` types, both at rhoai-3.5 (links above).
   manage that namespace, so do not fight it.
 - Shipped oauthProxy defaults (not chosen here, since `oauthProxy` is
   omitted): requests 100m CPU and 64Mi, limits 200m and 128Mi.
+- Argo CD permissions: the application controller can only patch API
+  groups listed in
+  `okd/openshift-gitops/clusterrole-openshift-gitops-openshift-gitops-argocd-application-controller.yaml`.
+  Each OpenShift AI API group (`datasciencecluster.opendatahub.io`,
+  `dscinitialization.opendatahub.io`, `opendatahub.io`,
+  `services.platform.opendatahub.io`) is granted there, under
+  "OpenShift AI". Without it the sync fails with "forbidden ... cannot
+  patch resource" (#134). Add any new group there too.

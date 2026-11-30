@@ -105,6 +105,13 @@ Ordering between Applications uses the
 - wave `10` — the layer "start" Applications (`addons-start`,
   `okd-start`).
 
+Inside the `okd/` layer, `-config` Applications sit at a later wave
+than their operator (for example `okd-openshift-ai` at `0`,
+`okd-openshift-ai-config` at `10`). A `-config` Application whose CRs
+depend on CRDs the operator installs sets `syncPolicy.retry` and guards
+each CR on `.Capabilities.APIVersions`. The `openshift-ai` AppProject
+is wave `-1` so it exists before its Applications.
+
 Within a cluster bootstrap, the practical dependency order
 (cert-manager CRDs → cert-manager → issuers → ingress → the rest) is
 enforced partly by sync waves and partly by the local bootstrap

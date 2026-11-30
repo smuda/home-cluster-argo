@@ -34,12 +34,25 @@ Operator** instead:
 | `keda` (+ config)                  | Event-driven autoscaling.                |
 | `machine-configs` / `machine-pre-configs` | Node-level `MachineConfig`s.      |
 | `open-data-hub-operator`           | Community ODH operator; off everywhere.  |
+| `openshift-ai` (+ config)          | Red Hat OpenShift AI 3.5 (OCP only).     |
 | `openshift-vertical-pod-autoscaler`| VPA operator.                            |
 | `patch-operator`                   | Applies post-install patches to cluster objects. |
 | `garbage-collector`                | Cleans up orphaned resources.            |
 
 Components are configured through OLM `Subscription`/`OperatorGroup`
 resources and operator-specific CRs, rather than plain Deployments.
+
+### OpenShift AI
+
+`openshiftAi` is on in `okd/_start/values-ocp.yaml` only. Its two
+Applications (`okd-openshift-ai`, `okd-openshift-ai-config`) use the
+Argo CD project `openshift-ai`
+(`okd/_start/templates/openshift-ai-appProject.yaml`) because the `okd`
+project allows only `openshift-*` and `okd-*` namespaces. The project
+is rendered when any OpenShift AI flag is on. The config Application is
+the first to set `syncPolicy.retry` (CRDs do not exist on a first
+sync) and has a `config.use` sub-flag, gated on the parent `use`.
+Settings and reasons: `okd/openshift-ai/README.md`.
 
 ## SCC and Pod Security
 
@@ -164,8 +177,8 @@ order:
    copied CSVs of other operators, which must stay, so never use
    `oc delete csv --all` there. Deleting a CRD deletes every custom
    resource of that kind.
-3. Only then let `okd-openshift-ai` sync (the OpenShift AI flag is
-   turned on in #134).
+3. Only then let `okd-openshift-ai` sync (the `openshiftAi` flag is on in
+   `values-ocp.yaml`).
 
 ## Monitoring
 

@@ -1,0 +1,16 @@
+{{- if .Capabilities.APIVersions.Has "services.platform.opendatahub.io/v1alpha1/Auth" }}
+apiVersion: services.platform.opendatahub.io/v1alpha1
+kind: Auth
+metadata:
+  # The CRD only accepts the name "auth".
+  name: auth
+  annotations:
+    # Before DSCI (wave 0) so Git's Auth exists before the operator's
+    # DSCI controller creates its open default on first install.
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  adminGroups:
+    {{- .Values.auth.adminGroups | toYaml | nindent 4 }}
+  allowedGroups:
+    {{- .Values.auth.allowedGroups | toYaml | nindent 4 }}
+{{- end }}

@@ -1,0 +1,42 @@
+{{- $v := .Values.AsMap }}
+{{- if or (dig "openshiftAi" "use" false $v) (dig "openshiftAiNodeFeatureDiscovery" "use" false $v) (dig "openshiftAiNvidiaGpuOperator" "use" false $v) (dig "openshiftAiInference" "use" false $v) }}
+# The okd AppProject only allows openshift-* and okd-* namespaces, which
+# the OpenShift AI operator namespaces do not match. Destinations are
+# exact names, each added by the change that needs it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: openshift-ai
+  namespace: {{ .Values.argo.common.apps_namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  clusterResourceWhitelist:
+    # Cluster-scoped kinds the charts render. Namespace is needed for
+    # CreateNamespace=true with managedNamespaceMetadata.
+    - group: ''
+      kind: Namespace
+    - group: dscinitialization.opendatahub.io
+      kind: DSCInitialization
+    - group: datasciencecluster.opendatahub.io
+      kind: DataScienceCluster
+    - group: services.platform.opendatahub.io
+      kind: GatewayConfig
+    - group: services.platform.opendatahub.io
+      kind: Auth
+  # Namespaced kinds the charts render, exactly. Each ticket adds its own.
+  namespaceResourceWhitelist:
+    - group: operators.coreos.com
+      kind: Subscription
+    - group: operators.coreos.com
+      kind: OperatorGroup
+    - group: opendatahub.io
+      kind: OdhDashboardConfig
+  destinations:
+    - namespace: redhat-ods-operator
+      server: https://kubernetes.default.svc
+    - namespace: redhat-ods-applications
+      server: https://kubernetes.default.svc
+  sourceRepos:
+    - https://github.com/smuda/home-cluster-argo.git
+{{- end }}

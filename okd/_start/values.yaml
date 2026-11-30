@@ -40,6 +40,15 @@ opendatahubOperator:
   # in templates/open-data-hub-operator.yaml, which also disables the
   # OpenShift scc label-sync so this level is not overwritten).
   podSecurityLevel: privileged
+
+openshiftAi:
+  # OCP only (values-ocp.yaml turns it on). Install and EUS channel
+  # rationale: okd/openshift-ai/README.md.
+  use: false
+  namespace: redhat-ods-operator
+  podSecurityLevel: restricted
+  config:
+    use: true
 openshiftGitOpsOperator:
   use: true
 openshiftLogging:

@@ -1,0 +1,25 @@
+{{- if .Capabilities.APIVersions.Has "datasciencecluster.opendatahub.io/v2/DataScienceCluster" }}
+apiVersion: datasciencecluster.opendatahub.io/v2
+kind: DataScienceCluster
+metadata:
+  name: default-dsc
+spec:
+  components:
+    kserve:
+      managementState: {{ .Values.components.kserve.managementState }}
+      rawDeploymentServiceConfig: Headed
+      nim:
+        managementState: Removed
+      wva:
+        managementState: Removed
+      modelCache:
+        managementState: Removed
+    dashboard:
+      managementState: {{ .Values.components.dashboard.managementState }}
+    {{- range $name, $c := .Values.components }}
+    {{- if not (has $name (list "kserve" "dashboard")) }}
+    {{ $name }}:
+      managementState: {{ $c.managementState }}
+    {{- end }}
+    {{- end }}
+{{- end }}

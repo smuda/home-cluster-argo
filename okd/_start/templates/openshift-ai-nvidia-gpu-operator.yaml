@@ -1,0 +1,49 @@
+{{ if .Values.openshiftAiNvidiaGpuOperator.use }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: okd-openshift-ai-nvidia-gpu-operator
+  namespace: {{ .Values.argo.common.apps_namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+{{- if .Values.argo.common.finalizers }}
+  finalizers: {{ .Values.argo.common.finalizers | toYaml | nindent 4 }}
+{{- end }}
+spec:
+  destination:
+    namespace: {{ .Values.openshiftAiNvidiaGpuOperator.namespace }}
+    server: https://kubernetes.default.svc
+  project: openshift-ai
+  source:
+    helm:
+      version: v3
+      releaseName: okd-openshift-ai-nvidia-gpu-operator
+      {{- if .Values.argo.common.valueFiles }}
+      valueFiles:
+        {{- .Values.argo.common.valueFiles | toYaml | nindent 8 }}
+        {{ with .Values.argo.common.additionalValueFiles }}
+        {{ . | toYaml | nindent 8 }}
+        {{ end }}
+      {{- end }}
+    path: okd/openshift-ai-nvidia-gpu-operator/
+    repoURL: https://github.com/smuda/home-cluster-argo.git
+    targetRevision: {{ .Values.argo.common.target_revision }}
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    automated:
+      prune: true
+      selfHeal: true
+    {{- if .Values.argo.common.enableLabelManagement }}
+    managedNamespaceMetadata:
+      labels: # The labels to set on the application namespace
+        # Disable OpenShift SCC label-sync (OLM sets it "true" here) so
+        # the PodSecurity levels below are authoritative.
+        security.openshift.io/scc.podSecurityLabelSync: "false"
+        openshift.io/cluster-monitoring: "true"
+        pod-security.kubernetes.io/audit: {{ .Values.openshiftAiNvidiaGpuOperator.podSecurityLevel }}
+        pod-security.kubernetes.io/enforce: {{ .Values.openshiftAiNvidiaGpuOperator.podSecurityLevel }}
+        pod-security.kubernetes.io/warn: {{ .Values.openshiftAiNvidiaGpuOperator.podSecurityLevel }}
+    {{- end }}
+{{ end }}

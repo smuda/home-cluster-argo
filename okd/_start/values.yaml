@@ -66,6 +66,19 @@ openshiftAiInference:
   use: false
   namespace: okd-openshift-ai-inference
   podSecurityLevel: restricted
+openshiftAiNvidiaGpuOperator:
+  use: false
+  namespace: nvidia-gpu-operator
+  # Every GPU Operator operand DaemonSet (driver, container toolkit,
+  # device plugin, DCGM exporter, GFD, MIG manager, validators, ...) has
+  # a privileged: true container and hostPath volumes, some with
+  # hostPID, which PodSecurity "restricted"/"baseline" forbid; run the
+  # namespace privileged. managedNamespaceMetadata also sets
+  # scc.podSecurityLabelSync "false" so OpenShift does not rewrite these
+  # levels. No operand runs until a GPU node exists.
+  podSecurityLevel: privileged
+  config:
+    use: true
 openshiftGitOpsOperator:
   use: true
 openshiftLogging:

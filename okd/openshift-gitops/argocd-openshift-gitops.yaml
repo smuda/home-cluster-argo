@@ -46,7 +46,8 @@ spec:
           cpu: 250m
           memory: 512Mi
   # Health checks for the OpenShift AI platform CRs, see
-  # okd/openshift-ai/docs/health-checks.md and okd/openshift-ai/README.md.
+  # okd/openshift-ai/docs/health-checks.md and okd/openshift-ai/README.md,
+  # and for the nvidia.com ClusterPolicy okd/openshift-ai/docs/gpu.md.
   # Ungated: a kind that does not exist on a cluster type is never
   # evaluated. Add further checks as more list entries.
   resourceHealthChecks:
@@ -158,6 +159,71 @@ spec:
         if phase == "Ready" then
           hs.status = "Healthy"
         elseif phase == "Error" then
+          hs.status = "Degraded"
+        else
+          hs.status = "Progressing"
+        end
+        return hs
+    - group: nvidia.com
+      kind: ClusterPolicy
+      check: |
+        local hs = {}
+        if obj.status == nil then
+          hs.status = "Progressing"
+          hs.message = "Waiting for the GPU Operator to report a state"
+          return hs
+        end
+        -- A failed reconcile is Degraded whatever state says, including no state.
+        if obj.status.conditions ~= nil then
+          for _, c in ipairs(obj.status.conditions) do
+            if c.type == "Error" and c.status == "True" and c.reason == "ReconcileFailed" then
+              hs.status = "Degraded"
+              if c.message ~= nil and c.message ~= "" then
+                hs.message = "ReconcileFailed: " .. c.message
+              else
+                hs.message = "ReconcileFailed"
+              end
+              return hs
+            end
+          end
+        end
+        if obj.status.state == nil then
+          hs.status = "Progressing"
+          hs.message = "Waiting for the GPU Operator to report a state"
+          return hs
+        end
+        local state = obj.status.state
+        -- Ready condition carries the reason when state is ready; the Error
+        -- condition carries it when state is notReady (Ready then has reason "Error").
+        local want = "Error"
+        if state == "ready" then want = "Ready" end
+        local reason = ""
+        local message = ""
+        local active = false
+        if obj.status.conditions ~= nil then
+          for _, c in ipairs(obj.status.conditions) do
+            if c.type == want then
+              reason = c.reason or ""
+              message = c.message or ""
+              active = c.status == "True"
+            end
+          end
+        end
+        hs.message = state .. " (" .. reason .. ")"
+        if message ~= "" then hs.message = hs.message .. ": " .. message end
+        if state == "ready" then
+          if active and (reason == "NoGPUNodes" or reason == "Reconciled") then
+            hs.status = "Healthy"
+          else
+            hs.status = "Progressing"
+          end
+        elseif state == "notReady" then
+          if reason == "ReconcileFailed" and active then
+            hs.status = "Degraded"
+          else
+            hs.status = "Progressing"
+          end
+        elseif state == "ignored" then
           hs.status = "Degraded"
         else
           hs.status = "Progressing"

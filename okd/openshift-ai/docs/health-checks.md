@@ -1,10 +1,13 @@
 # Argo CD health checks for the platform CRs
 
 Argo CD has no built-in health for the OpenShift AI platform CRs, so a
-broken platform would show no health at all. Three Lua checks in
+broken platform would show no health at all. Three Lua checks
+(DataScienceCluster, GatewayConfig and DSCInitialization) in
 `spec.resourceHealthChecks` of the shared ArgoCD CR
 (`okd/openshift-gitops/argocd-openshift-gitops.yaml`) fix that, so
-`okd-openshift-ai-config` shows Degraded or Progressing instead.
+`okd-openshift-ai-config` shows Degraded or Progressing instead. The
+same list also holds the nvidia.com ClusterPolicy check, documented in
+[gpu.md](gpu.md#health-check-nvidiacomclusterpolicy).
 
 The checks are ungated: a kind that does not exist on a cluster type
 is never evaluated, so they do nothing on OKD, hcp or kind. They have

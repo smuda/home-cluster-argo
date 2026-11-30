@@ -19,6 +19,21 @@ Both use project `openshift-ai` and namespace `openshift-nfd`. The
 Application owns the namespace) and `config.use` (default true) turns
 it off separately.
 
+Flags in `okd/_start/values.yaml` (`openshiftAiNodeFeatureDiscovery`):
+
+| Key              | Value               | What and why                                                                            |
+| ---------------- | ------------------- | --------------------------------------------------------------------------------------- |
+| use              | false (true on OCP) | Installs the operator. Off in base so only OCP gets it.                                 |
+| namespace        | openshift-nfd       | The operator's suggested namespace (CSV annotation).                                    |
+| podSecurityLevel | privileged          | nfd-worker uses hostPath volumes and hostNetwork, which restricted and baseline forbid. |
+| config.use       | true                | Turns the -config Application off alone. Gated on use too.                              |
+
+Accepted risk: the `okd` AppProject (any repo, every cluster-scoped
+kind, destinations `okd-*` and `openshift-*`) can also deploy into
+`openshift-nfd`, bypassing the allowlists of the `openshift-ai`
+project. This is accepted because the `okd` project already allows
+every cluster-scoped kind.
+
 ## Settings
 
 - Subscription `nfd`, channel `stable`, source `redhat-operators`:

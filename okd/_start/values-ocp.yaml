@@ -9,3 +9,5 @@ openshiftAiNodeFeatureDiscovery:
   use: true
 openshiftAiInference:
   use: true
+openshiftAiNvidiaGpuOperator:
+  use: true

@@ -33,7 +33,7 @@ Operator** instead:
 | `csr-auto-approver`                | Auto-approves kubelet serving CSRs.      |
 | `keda` (+ config)                  | Event-driven autoscaling.                |
 | `machine-configs` / `machine-pre-configs` | Node-level `MachineConfig`s.      |
-| `open-data-hub-operator`           | Open Data Hub / AI platform operator.    |
+| `open-data-hub-operator`           | Community ODH operator; off everywhere.  |
 | `openshift-vertical-pod-autoscaler`| VPA operator.                            |
 | `patch-operator`                   | Applies post-install patches to cluster objects. |
 | `garbage-collector`                | Cleans up orphaned resources.            |
@@ -82,6 +82,90 @@ assigns container UIDs from a namespace range. Consequences for charts:
   namespace to `privileged` PSS is acceptable here; do not copy this
   PSS bump to plain k8s clusters, where PSS is the only gate and SCC
   does not exist.
+
+## Removing Open Data Hub from OCP
+
+Open Data Hub (ODH) is off on every cluster type, because the
+community operator must not coexist with OpenShift AI on OCP (#117).
+Turning the flag off is not enough on a cluster that already ran it:
+OLM leaves the CSV and the CRDs behind when a Subscription is deleted,
+and Argo CD does not delete a namespace it created with
+`CreateNamespace=true`. The manual steps below are run once per
+cluster by a human cluster-admin, not by an agent. Do these steps in
+order:
+
+0. Before the flip, run these read-only checks. Step 1 prunes the
+   Subscription, so its status is gone afterwards:
+
+   ```shell
+   oc get sub opendatahub-operator -n openshift-open-data-hub-operators \
+     -o jsonpath='{.status.installedCSV}{"\n"}'
+   oc get csv opendatahub-operator.v1.5.0 -n openshift-open-data-hub-operators \
+     -o jsonpath='{range .spec.customresourcedefinitions.owned[*]}{.name}{"\n"}{end}'
+   oc get kfdef,odhdashboardconfig,odhapplication,odhdocument,odhquickstart -A
+   ```
+
+   Expected: the installed CSV is `opendatahub-operator.v1.5.0` (the
+   Subscription pins it with `startingCSV`); it owns exactly the five
+   CRDs listed in step 2; the last command prints "No resources
+   found". If the CSV or CRD list differs, adjust step 2 to match. If
+   any custom resource exists, delete it while the operator still
+   runs, because its finalizer is not processed once the operator is
+   gone and the CRD and namespace deletes would hang.
+
+1. Flip the flag (done in git). Argo CD prunes the
+   `okd-open-data-hub-operator` Application with its Subscription
+   `opendatahub-operator`, OperatorGroup `opendatahub-operator` and
+   ImageTagMirrorSet `kubebuilder-kube-rbac-proxy`. Removing the
+   ImageTagMirrorSet rolls a MachineConfig update (one reboot per
+   node). Watch until each pool has gone through UPDATING=True and is
+   back at UPDATED=True, UPDATING=False, DEGRADED=False with all
+   machines updated. Do not use `oc wait`, which can return before the
+   Machine Config Operator starts the rollout:
+
+   ```shell
+   oc get mcp -w
+   ```
+
+2. Delete the leftovers by hand. This one-off manual deletion is a
+   documented exception to the "GitOps, not kubectl" working rule in
+   `CLAUDE.md`.
+
+   Never run this step once OpenShift AI is installed. Its dashboard
+   uses some of the same CRD names (`odhapplications`,
+   `odhdocuments`, `odhquickstarts`, `odhdashboardconfigs`), so
+   deleting them would delete OpenShift AI's resources. Run this
+   pre-check right before the deletes, in this order:
+
+   ```shell
+   oc whoami --show-server
+   oc get crd -l operators.coreos.com/opendatahub-operator.openshift-open-data-hub-operators
+   oc get csv -A | grep rhods-operator
+   ```
+
+   Expected: the first prints the API URL of the OCP cluster you mean
+   to clean up. The second is the positive control: it lists exactly
+   the five CRDs below, which proves the login and context work, so
+   an empty result from the third means something. The third prints
+   nothing. If any of these commands prints an error, stop; an empty
+   grep only counts after the first two succeeded. Then delete:
+
+   ```shell
+   oc delete csv opendatahub-operator.v1.5.0 -n openshift-open-data-hub-operators
+   oc delete crd kfdefs.kfdef.apps.kubeflow.org \
+     odhapplications.dashboard.opendatahub.io \
+     odhdashboardconfigs.opendatahub.io \
+     odhdocuments.dashboard.opendatahub.io \
+     odhquickstarts.console.openshift.io
+   oc delete namespace openshift-open-data-hub-operators
+   ```
+
+   Delete only the ODH CSV: `oc get csv` in that namespace also lists
+   copied CSVs of other operators, which must stay, so never use
+   `oc delete csv --all` there. Deleting a CRD deletes every custom
+   resource of that kind.
+3. Only then let `okd-openshift-ai` sync (the OpenShift AI flag is
+   turned on in #134).
 
 ## Monitoring
 

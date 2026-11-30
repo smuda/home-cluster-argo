@@ -12,6 +12,8 @@ next to this README and are linked from the index below.
   DataScienceCluster, GatewayConfig, Auth, OdhDashboardConfig.
 - [Node Feature Discovery](docs/node-feature-discovery.md): NFD
   operator and instance, labels GPU nodes.
+- [Health checks](docs/health-checks.md): Argo CD health checks for
+  DataScienceCluster, GatewayConfig and DSCInitialization.
 - Other topics (inference, GPU stack, acceptance) are added as
   `docs/<topic>.md` by their own changes.
 

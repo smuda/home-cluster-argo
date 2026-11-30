@@ -42,7 +42,7 @@ components:
   mcplifecycleoperator:
     managementState: Removed
 
-# Auth CR: who is admin and who may use the dashboard and inference.
+# Auth CR: who is admin and who may use the dashboard.
 # Group defined in cluster-admins/templates/custom-cluster-admin.yaml.
 # The operator default would be rhods-admins and system:authenticated.
 # allowedGroups controls dashboard access only. Inference access is RBAC

@@ -45,6 +45,124 @@ spec:
         requests:
           cpu: 250m
           memory: 512Mi
+  # Health checks for the OpenShift AI platform CRs, see
+  # okd/openshift-ai/docs/health-checks.md and okd/openshift-ai/README.md.
+  # Ungated: a kind that does not exist on a cluster type is never
+  # evaluated. Add further checks as more list entries.
+  resourceHealthChecks:
+    - group: datasciencecluster.opendatahub.io
+      kind: DataScienceCluster
+      check: |
+        local hs = {}
+        if obj.status ~= nil and obj.status.conditions ~= nil then
+          for _, c in ipairs(obj.status.conditions) do
+            if c.type == "ModulesReady" and c.reason == "AdminAckRequired" then
+              hs.status = "Suspended"
+              if c.message ~= nil and c.message ~= "" then
+                hs.message = "AdminAckRequired: " .. c.message
+              else
+                hs.message = "AdminAckRequired"
+              end
+              return hs
+            end
+          end
+        end
+        local ready = nil
+        if obj.status ~= nil and obj.status.conditions ~= nil then
+          for _, c in ipairs(obj.status.conditions) do
+            if c.type == "Ready" then ready = c end
+          end
+        end
+        if ready == nil then
+          hs.status = "Progressing"
+          hs.message = "Waiting for the operator to report a Ready condition"
+          return hs
+        end
+        local reason = ready.reason or ""
+        local msg = ready.message or ""
+        if reason ~= "" and msg ~= "" then
+          hs.message = reason .. ": " .. msg
+        elseif reason ~= "" or msg ~= "" then
+          hs.message = reason .. msg
+        elseif ready.status == "True" then
+          hs.message = "Ready"
+        else
+          hs.message = "Ready=" .. tostring(ready.status)
+        end
+        if ready.status == "True" then
+          local seen = obj.status.observedGeneration or ready.observedGeneration
+          local gen = obj.metadata.generation
+          if seen ~= nil and gen ~= nil and seen >= gen then
+            hs.status = "Healthy"
+          else
+            hs.status = "Progressing"
+            hs.message = "Waiting for the operator to observe generation: " .. hs.message
+          end
+        elseif ready.status == "False" and ready.reason == "ProvisioningFailed" then
+          hs.status = "Degraded"
+        else
+          hs.status = "Progressing"
+        end
+        return hs
+    - group: services.platform.opendatahub.io
+      kind: GatewayConfig
+      check: |
+        local hs = {}
+        local ready = nil
+        if obj.status ~= nil and obj.status.conditions ~= nil then
+          for _, c in ipairs(obj.status.conditions) do
+            if c.type == "Ready" then ready = c end
+          end
+        end
+        if ready == nil then
+          hs.status = "Progressing"
+          hs.message = "Waiting for the operator to report a Ready condition"
+          return hs
+        end
+        local reason = ready.reason or ""
+        local msg = ready.message or ""
+        if reason ~= "" and msg ~= "" then
+          hs.message = reason .. ": " .. msg
+        elseif reason ~= "" or msg ~= "" then
+          hs.message = reason .. msg
+        elseif ready.status == "True" then
+          hs.message = "Ready"
+        else
+          hs.message = "Ready=" .. tostring(ready.status)
+        end
+        if ready.status == "True" then
+          local seen = obj.status.observedGeneration or ready.observedGeneration
+          local gen = obj.metadata.generation
+          if seen ~= nil and gen ~= nil and seen >= gen then
+            hs.status = "Healthy"
+          else
+            hs.status = "Progressing"
+            hs.message = "Waiting for the operator to observe generation: " .. hs.message
+          end
+        elseif ready.status == "False" and ready.reason == "ProvisioningFailed" then
+          hs.status = "Degraded"
+        else
+          hs.status = "Progressing"
+        end
+        return hs
+    - group: dscinitialization.opendatahub.io
+      kind: DSCInitialization
+      check: |
+        local hs = {}
+        local phase = nil
+        if obj.status ~= nil then phase = obj.status.phase end
+        hs.message = "phase: " .. (phase or "not reported")
+        if obj.status ~= nil and obj.status.errorMessage ~= nil then
+          hs.message = hs.message .. ": " .. obj.status.errorMessage
+        end
+        if phase == "Ready" then
+          hs.status = "Healthy"
+        elseif phase == "Error" then
+          hs.status = "Degraded"
+        else
+          hs.status = "Progressing"
+        end
+        return hs
   resourceTrackingMethod: annotation
   server:
     autoscale:

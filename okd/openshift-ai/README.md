@@ -19,8 +19,9 @@ next to this README and are linked from the index below.
   check runs on every sync of the inference Application.
 - [NVIDIA GPU Operator](docs/gpu.md): idle GPU Operator and
   ClusterPolicy, health check, RTX 4090 support.
-- Other topics (acceptance) are added as
-  `docs/<topic>.md` by their own changes.
+- [First-install checklist](docs/checklist.md): 17 checks, each with
+  its command and expected result, that verify on the cluster what
+  reading the sources could not.
 
 ## Where it runs
 

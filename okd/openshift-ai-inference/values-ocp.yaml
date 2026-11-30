@@ -1,7 +1,7 @@
 model:
   # 6 CPUs (the base value) fit no OCP node: worker2 has
   # about 4.95 CPU free, worker1 about none (FailedScheduling). Request
-  # = limit keeps Guaranteed QoS. Memory (12Gi) comes from the base
+  # = limit keeps Guaranteed QoS. Memory (15Gi) comes from the base
   # values. See "Accepted risk: predictor on control-plane nodes" in
   # okd/openshift-ai/docs/inference.md.
   resources:

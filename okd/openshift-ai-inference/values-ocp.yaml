@@ -1,1 +1,28 @@
-# Placeholder
+model:
+  # 6 CPUs (the base value) fit no OCP node: worker2 has
+  # about 4.95 CPU free, worker1 about none (FailedScheduling). Request
+  # = limit keeps Guaranteed QoS. Memory (12Gi) comes from the base
+  # values. See "Accepted risk: predictor on control-plane nodes" in
+  # okd/openshift-ai/docs/inference.md.
+  resources:
+    requests:
+      cpu: "4"
+    limits:
+      cpu: "4"
+  # Masters have about 9 CPU free each; workers do not have room for
+  # the predictor. Allows the masters, does not force them (the
+  # affinity below prefers workers). See docs/inference.md.
+  tolerations:
+    - key: node-role.kubernetes.io/master
+      operator: Exists
+      effect: NoSchedule
+  # Prefer workers, allow the control plane as the fallback. Preferred,
+  # not required, so the pod still schedules when no worker fits.
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          preference:
+            matchExpressions:
+              - key: node-role.kubernetes.io/master
+                operator: DoesNotExist

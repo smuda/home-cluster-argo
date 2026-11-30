@@ -25,6 +25,8 @@ model:
   dtype: bfloat16
   # GiB, VLLM_CPU_KVCACHE_SPACE. Written as a string in the env.
   kvCacheSpace: 4
+  # Ticket #136 sizing. Request = limit keeps Guaranteed QoS. OCP
+  # overrides the CPU in values-ocp.yaml (see docs/inference.md).
   resources:
     requests:
       cpu: "6"
@@ -32,6 +34,9 @@ model:
     limits:
       cpu: "6"
       memory: 12Gi
+  # Empty here. OCP overrides these in values-ocp.yaml.
+  tolerations: []
+  affinity: {}
   startupProbe:
     periodSeconds: 10
     failureThreshold: 90

@@ -17,6 +17,14 @@ spec:
     serviceAccountName: {{ .Values.name }}-predictor
     deploymentStrategy:
       type: Recreate
+    {{- with .Values.model.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .Values.model.affinity }}
+    affinity:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     model:
       modelFormat:
         name: vLLM

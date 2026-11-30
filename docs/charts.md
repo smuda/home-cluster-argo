@@ -69,9 +69,11 @@ type, it should have that type's value file (even if nearly empty).
 Charts under `okd/` are local, with no `upstream` dependency and no
 `Chart.lock`. An operator is a pair: `okd/<name>/` (OperatorGroup and
 Subscription, wave 0) and `okd/<name>-config/` (the operator's CRs,
-wave 10, `CreateNamespace=false`). CRs whose CRDs the operator installs
-are guarded with `.Capabilities.APIVersions.Has "<group>/<version>/<Kind>"`
-and the `-config` Application sets `syncPolicy.retry`. See
+wave 10; the GPU `-config` is wave 11; `CreateNamespace=false`). CRs
+whose CRDs the
+operator installs are guarded with
+`.Capabilities.APIVersions.Has "<group>/<version>/<Kind>"` and the
+`-config` Application sets `syncPolicy.retry`. See
 `okd/openshift-ai/` for the worked example.
 
 ## Recipe: add a new cluster addon

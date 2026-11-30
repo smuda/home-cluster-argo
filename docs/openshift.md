@@ -25,28 +25,38 @@ Operator** instead:
 `okd/_start/` fans out to OpenShift-only components, each gated by a
 `use` flag in `okd/_start/values.yaml`:
 
-| Component                          | Purpose                                  |
-| ---------------------------------- | ---------------------------------------- |
-| `openshift-gitops-operator`        | Installs Argo CD via OLM.                |
-| `operator-catalog-sources`         | Extra OLM catalog sources.               |
-| `compliance-operator` (+ config)   | CIS/compliance scanning.                 |
-| `csr-auto-approver`                | Auto-approves kubelet serving CSRs.      |
-| `keda` (+ config)                  | Event-driven autoscaling.                |
-| `machine-configs` / `machine-pre-configs` | Node-level `MachineConfig`s.      |
-| `open-data-hub-operator`           | Community ODH operator; off everywhere.  |
-| `openshift-ai` (+ config)          | Red Hat OpenShift AI 3.5 (OCP only).     |
-| `openshift-vertical-pod-autoscaler`| VPA operator.                            |
-| `openshift-ai-node-feature-discovery` (+ config) | NFD operator and CR (OCP only); see [node-feature-discovery.md](../okd/openshift-ai/docs/node-feature-discovery.md). |
-| `patch-operator`                   | Applies post-install patches to cluster objects. |
-| `garbage-collector`                | Cleans up orphaned resources.            |
+| Component                                        | Purpose                                                |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| `openshift-gitops-operator`                      | Installs Argo CD via OLM.                              |
+| `operator-catalog-sources`                       | Extra OLM catalog sources.                             |
+| `compliance-operator` (+ config)                 | CIS/compliance scanning.                               |
+| `csr-auto-approver`                              | Auto-approves kubelet serving CSRs.                    |
+| `keda` (+ config)                                | Event-driven autoscaling.                              |
+| `machine-configs` / `machine-pre-configs`        | Node-level `MachineConfig`s.                           |
+| `open-data-hub-operator`                         | Community ODH operator; off everywhere.                |
+| `openshift-ai` (+ config)                        | Red Hat OpenShift AI 3.5 (OCP only).                   |
+| `openshift-vertical-pod-autoscaler`              | VPA operator.                                          |
+| `openshift-ai-node-feature-discovery` (+ config) | NFD operator and CR (OCP only); see the NFD doc below. |
+| `openshift-ai-nvidia-gpu-operator` (+ config)    | Idle NVIDIA GPU Operator (OCP only); see gpu.md below. |
+| `openshift-ai-inference`                         | Granite model on vLLM with a smoke check (OCP only).   |
+| `patch-operator`                                 | Applies post-install patches to cluster objects.       |
+| `garbage-collector`                              | Cleans up orphaned resources.                          |
 
 Components are configured through OLM `Subscription`/`OperatorGroup`
 resources and operator-specific CRs, rather than plain Deployments.
 
+The OpenShift AI docs referenced above:
+
+- NFD: [node-feature-discovery.md](../okd/openshift-ai/docs/node-feature-discovery.md)
+- GPU operator: [gpu.md](../okd/openshift-ai/docs/gpu.md)
+- Inference: [inference.md](../okd/openshift-ai/docs/inference.md)
+
 ### OpenShift AI
 
-`openshiftAi` is on in `okd/_start/values-ocp.yaml` only. Its two
-Applications (`okd-openshift-ai`, `okd-openshift-ai-config`) use the
+`openshiftAi` is on in `okd/_start/values-ocp.yaml` only, as are the
+NFD, GPU operator and inference flags. Its seven Applications (see the
+table in `okd/openshift-ai/README.md`, for example `okd-openshift-ai`
+and `okd-openshift-ai-config`) use the
 Argo CD project `openshift-ai`
 (`okd/_start/templates/openshift-ai-appProject.yaml`) because the `okd`
 project allows only `openshift-*` and `okd-*` namespaces. The project
@@ -178,8 +188,22 @@ order:
    copied CSVs of other operators, which must stay, so never use
    `oc delete csv --all` there. Deleting a CRD deletes every custom
    resource of that kind.
-3. Only then let `okd-openshift-ai` sync (the `openshiftAi` flag is on in
-   `values-ocp.yaml`).
+3. Only then set `openshiftAi.use: true` in `values-ocp.yaml` and let
+   `okd-openshift-ai` sync.
+
+   Gate: on a cluster that ran ODH, the step 1 sync must not also
+   install OpenShift AI, because the CRD names overlap. Run step 0
+   first. Then let step 1 sync with `openshiftAi.use: false` in
+   `values-ocp.yaml`, so it prunes the ODH Application without
+   installing OpenShift AI. Run step 2, and only then set
+   `openshiftAi.use: true` (step 3).
+
+   `values-ocp.yaml` is shared by every OCP cluster that tracks the
+   same revision. Once `openshiftAi.use: true` is on the branch a
+   cluster tracks, point that cluster at a revision that has it false
+   (or pause its auto-sync) for steps 1 and 2. Never set it false on a
+   revision that a cluster running OpenShift AI tracks: the prune
+   cascades and removes OpenShift AI there.
 
 ## Monitoring
 

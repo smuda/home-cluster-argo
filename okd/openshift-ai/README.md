@@ -73,7 +73,9 @@ no wildcards (maintainer decision on #131).
 The kind allowlists apply to every destination in the project, not per
 namespace, so the project may sync any listed kind into any listed
 namespace (for example a RoleBinding into openshift-nfd, or the
-operator, NFD and GPU kinds into okd-openshift-ai-inference). Job is
+Subscription, OperatorGroup and NodeFeatureDiscovery kinds into
+okd-openshift-ai-inference). The GPU charts add only Subscription and
+OperatorGroup into namespaces; ClusterPolicy is cluster-scoped. Job is
 a workload kind, so a Job synced into any destination runs code as any
 ServiceAccount there, including the privileged nvidia-gpu-operator
 namespace. Accepted, because the project only accepts this repository.

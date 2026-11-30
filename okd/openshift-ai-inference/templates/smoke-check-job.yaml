@@ -49,7 +49,8 @@ spec:
               rc=0
               # The token goes in through a curl config on stdin, so it is
               # never in any process argv (printf is a builtin).
-              CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$(cat "$SA/token")" | \
+              TOKEN=$(cat "$SA/token")
+              CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | \
                 curl -sS -K - --max-time 120 --cacert "$SA/service-ca.crt" \
                 -H 'Content-Type: application/json' \
                 -d "$BODY" -o /tmp/resp -w '%{http_code}' "$URL") || rc=$?

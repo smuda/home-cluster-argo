@@ -80,7 +80,8 @@ Argo CD application controller ClusterRole lists the `nvidia.com` group.
 The Lua check is in `spec.resourceHealthChecks` of
 `okd/openshift-gitops/argocd-openshift-gitops.yaml`, ungated. The
 message is `<state> (<reason>): <condition message>`, without the
-colon part when the condition has no message. On `ready` the
+reason part when the reason is empty and without the colon part when
+the condition has no message. On `ready` the
 reason is on the `Ready` condition; on `notReady` it is on the `Error`
 condition (`Ready` then has reason `Error`). `ignored` sets no
 conditions.

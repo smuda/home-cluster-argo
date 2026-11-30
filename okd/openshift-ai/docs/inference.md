@@ -27,8 +27,9 @@ Ecosystem Catalog.
 | control-plane label       | never set                             | The KServe pod webhook skips namespaces that carry it, so the predictor pod would not be mutated (modelcar, storage).   |
 
 The labels and annotation come from `managedNamespaceMetadata`, which
-the Application template emits only when `argo.common.enableLabelManagement`
-is true (it is in the base values), as for `okd-openshift-ai`.
+the Application template emits only when
+`argo.common.enableLabelManagement` is true (it is in the base
+values), as for `okd-openshift-ai`.
 
 AppProject `openshift-ai` gains the destination
 `okd-openshift-ai-inference` and these namespaced kinds:
@@ -37,8 +38,8 @@ Role and RoleBinding (rbac.authorization.k8s.io), NetworkPolicy
 (networking.k8s.io) and Job (batch, the smoke check). The Argo CD
 application controller gets the group `serving.kserve.io` in
 `okd/openshift-gitops/clusterrole-openshift-gitops-openshift-gitops-argocd-application-controller.yaml`
-(third party list). Read-only check on the
-cluster before the change: `oc auth can-i patch` for
+(its own OpenShift AI rule, not the third party list). Read-only check
+on the cluster before the change: `oc auth can-i patch` for
 `inferenceservices.serving.kserve.io` and
 `servingruntimes.serving.kserve.io` answered no; ServiceAccount, Role,
 RoleBinding and NetworkPolicy answered yes. The grant is needed so the
@@ -169,7 +170,9 @@ oc adm policy who-can get inferenceservices.serving.kserve.io \
 
 ## NetworkPolicy
 
-`<release>-predictor-ingress` selects the predictor pods by
+`<release>-predictor-ingress` (on OCP
+`okd-openshift-ai-inference-predictor-ingress`, from the Application's
+`releaseName`) selects the predictor pods by
 `serving.kserve.io/inferenceservice: <isvc>` and allows ingress on TCP
 8443 from any source. No other pod network traffic reaches the pod, so
 vLLM on 8080 is not reachable from other pods. Host-network pods on the
@@ -211,11 +214,16 @@ https://argo-cd.readthedocs.io/en/stable/user-guide/resource_hooks/
 | Resources                 | requests 10m / 32Mi, limits 100m / 64Mi                                                                 | A curl and a short python script need little.                                                                             |
 
 A failed Job's pods are kept for `oc logs` (up to 3 with backoffLimit
-2). Their bound token stays valid while they exist, but it only grants
-get on the InferenceService, and the next sync's BeforeHookCreation
-removes them.
+2). Their bound token stays valid while they exist. It grants calling
+this model, plus the default system:serviceaccounts permissions every
+ServiceAccount token carries. Failed pods stay until the next sync,
+because BeforeHookCreation runs only then, including after the
+retries are used up.
 
-The Job runs on every sync, including selfHeal syncs. A failure fails
+The Job runs on every sync, including selfHeal syncs. A commit that
+changes only the hook (the Job) does not trigger an auto-sync, because
+a hook is not part of the diff. The smoke check then runs on the next
+sync that has a diff, or on a manual sync. A failure fails
 the sync; read the status and body with
 
 ```shell

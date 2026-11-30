@@ -209,17 +209,12 @@ spec:
             end
           end
         end
-        hs.message = state .. " (" .. reason .. ")"
+        hs.message = state
+        if reason ~= "" then hs.message = hs.message .. " (" .. reason .. ")" end
         if message ~= "" then hs.message = hs.message .. ": " .. message end
         if state == "ready" then
           if active and (reason == "NoGPUNodes" or reason == "Reconciled") then
             hs.status = "Healthy"
-          else
-            hs.status = "Progressing"
-          end
-        elseif state == "notReady" then
-          if reason == "ReconcileFailed" and active then
-            hs.status = "Degraded"
           else
             hs.status = "Progressing"
           end

@@ -13,8 +13,8 @@ The checks are ungated: a kind that does not exist on a cluster type
 is never evaluated, so they do nothing on OKD, hcp or kind. They have
 no fixtures and no CI (decision in #128); try them by hand, see below.
 There is deliberately no check for InferenceService (the built-in one
-stays), ServingRuntime, OdhDashboardConfig, NodeFeatureDiscovery or
-`argoproj.io/Application`.
+stays), ServingRuntime, OdhDashboardConfig, NodeFeatureDiscovery,
+Auth or `argoproj.io/Application`.
 
 The list is easy to extend: each check is one entry with `group`,
 `kind` and `check`. Every check sets `hs.status` and `hs.message`; the

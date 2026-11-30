@@ -5,6 +5,8 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  # Do not rename: Argo CD prunes before it creates, so a new name
+  # would delete the live policy first and leave vLLM 8080 open.
   name: {{ .Release.Name }}-predictor-ingress
 spec:
   podSelector:

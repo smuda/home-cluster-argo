@@ -34,8 +34,8 @@ AppProject `openshift-ai` gains the destination
 `okd-openshift-ai-inference` and these namespaced kinds:
 ServingRuntime and InferenceService (serving.kserve.io), ServiceAccount,
 Role and RoleBinding (rbac.authorization.k8s.io), NetworkPolicy
-(networking.k8s.io). The Argo CD application controller gets the group
-`serving.kserve.io` in
+(networking.k8s.io) and Job (batch, the smoke check). The Argo CD
+application controller gets the group `serving.kserve.io` in
 `okd/openshift-gitops/clusterrole-openshift-gitops-openshift-gitops-argocd-application-controller.yaml`
 (third party list). Read-only check on the
 cluster before the change: `oc auth can-i patch` for
@@ -180,6 +180,52 @@ authenticates them. This follows the ports-only rule of
 `cluster-addons/grafana-operator`, but without a default-deny policy,
 so only Ingress is restricted. Kubelet probes come from the node and
 are normally not blocked.
+
+## Smoke check
+
+A PostSync hook Job, `<isvc>-smoke-check`
+(`templates/smoke-check-job.yaml`), sends one real chat request as the
+client ServiceAccount through kube-rbac-proxy on 8443. A green
+`okd-openshift-ai-inference` therefore means the model answers, not
+only that the objects exist. Source: Argo CD resource hooks,
+https://argo-cd.readthedocs.io/en/stable/user-guide/resource_hooks/
+
+| Setting                   | Value                                                                                                   | What and why                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Hook                      | PostSync Job                                                                                            | Runs after every sync, once the resources are applied.                                                                    |
+| Guard                     | `smokeCheck.enabled` and `serving.kserve.io/v1beta1/InferenceService`                                   | Same API guard as the InferenceService. `smokeCheck.enabled: false` renders no Job.                                       |
+| Delete policy             | `BeforeHookCreation,HookSucceeded`                                                                      | The Job is deleted when it succeeds and replaced before the next run. A failed Job stays so its log can be read.          |
+| Image                     | `registry.access.redhat.com/ubi9/ubi`, tag `"9.9"`, `Always`                                            | Has bash, curl and python3. A `repository` and quoted `tag` map in the base values so Dependabot can read it.             |
+| ServiceAccount            | `<isvc>-client`, automounted token                                                                      | The caller identity kube-rbac-proxy is meant to accept; the check proves its Role binding works.                          |
+| CA                        | `service-ca.crt` from the token volume                                                                  | Verifies the predictor Service certificate. No `-k`.                                                                      |
+| URL                       | `https://<isvc>-predictor.<ns>.svc:8443/v1/chat/completions`                                            | The internal Service on the kube-rbac-proxy port, not the Route, so it checks the model and the proxy but not the router. |
+| Request                   | "Reply with the single word OK.", `max_tokens: 16`, `temperature: 0`                                    | Short and deterministic, so it is fast on CPU and the answer is stable.                                                   |
+| model                     | the `name` value                                                                                        | vLLM runs with `--served-model-name={{.Name}}`, so the model name is the InferenceService name.                           |
+| Pass                      | HTTP 200 and `\bok\b` (case-insensitive) in `choices[0].message.content`                                | Proves a real completion, not just an open port.                                                                          |
+| On failure                | HTTP failures print the status and body; curl failures (timeout, TLS, refused) print the curl exit code | The Job log shows why.                                                                                                    |
+| curl --max-time           | 120                                                                                                     | CPU generation is slow; stops a hung request before the Job deadline.                                                     |
+| backoffLimit              | 2                                                                                                       | Pod retries inside the Job for a transient error. No hook-specific retry beyond this.                                     |
+| activeDeadlineSeconds     | 600                                                                                                     | Upper bound for the whole Job.                                                                                            |
+| Pod securityContext       | `runAsNonRoot`, seccomp `RuntimeDefault`, no UID or fsGroup                                             | Passes `restricted`. The OpenShift SCC assigns the UID.                                                                   |
+| Container securityContext | no privilege escalation, drop `ALL`                                                                     | Passes `restricted`.                                                                                                      |
+| Resources                 | requests 10m / 32Mi, limits 100m / 64Mi                                                                 | A curl and a short python script need little.                                                                             |
+
+A failed Job's pods are kept for `oc logs` (up to 3 with backoffLimit
+2). Their bound token stays valid while they exist, but it only grants
+get on the InferenceService, and the next sync's BeforeHookCreation
+removes them.
+
+The Job runs on every sync, including selfHeal syncs. A failure fails
+the sync; read the status and body with
+
+```shell
+oc -n okd-openshift-ai-inference logs job/<isvc>-smoke-check
+```
+
+The Application retry reruns a failed hook. A successful Job is
+deleted. To turn the check off, set `smokeCheck.enabled: false`.
+Ingress on 8443 is open to any source, so the NetworkPolicy needs no
+change for the Job.
 
 ## Accepted risk: the okd AppProject
 

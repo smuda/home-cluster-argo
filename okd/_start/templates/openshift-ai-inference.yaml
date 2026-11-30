@@ -38,7 +38,9 @@ spec:
     # The chart guards the KServe CRs on .Capabilities.APIVersions, so a
     # missing CRD does not render and cannot fail the sync. The retry
     # covers failures that do happen, for example the KServe webhook not
-    # yet serving. Backoff 30s, 1m, 2m, 4m, 5m, ... up to 10 times.
+    # yet serving. The PostSync smoke check relies on the same retry: a
+    # failed hook fails the sync and the retry reruns it. Backoff 30s,
+    # 1m, 2m, 4m, 5m, ... up to 10 times.
     retry:
       limit: 10
       backoff:

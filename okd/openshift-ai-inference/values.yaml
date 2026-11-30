@@ -51,3 +51,11 @@ model:
 
 # Router timeout copied to the Route by odh-model-controller.
 routeTimeout: 5m
+
+# PostSync smoke check: okd/openshift-ai/docs/inference.md.
+smokeCheck:
+  enabled: true
+  image:
+    repository: registry.access.redhat.com/ubi9/ubi
+    tag: "9.9"
+    pullPolicy: Always

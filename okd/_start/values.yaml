@@ -49,6 +49,17 @@ openshiftAi:
   podSecurityLevel: restricted
   config:
     use: true
+openshiftAiNodeFeatureDiscovery:
+  use: false
+  namespace: openshift-nfd
+  # nfd-worker uses hostPath volumes and hostNetwork, which PodSecurity
+  # "restricted"/"baseline" forbid; run the namespace privileged. (The
+  # CR does not enable nfd-topology-updater.) managedNamespaceMetadata also sets
+  # scc.podSecurityLabelSync "false": the label sync is required off on
+  # openshift-nfd, where OLM sets it "true" and would rewrite these levels.
+  podSecurityLevel: privileged
+  config:
+    use: true
 openshiftGitOpsOperator:
   use: true
 openshiftLogging:

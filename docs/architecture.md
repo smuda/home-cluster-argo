@@ -104,6 +104,9 @@ Ordering between Applications uses the
   operator.
 - wave `10` — the layer "start" Applications (`addons-start`,
   `okd-start`).
+- NFD: `okd-openshift-ai-node-feature-discovery` runs at wave `0` and
+  its `-config` Application at wave `10`; see
+  [node-feature-discovery.md](../okd/openshift-ai/docs/node-feature-discovery.md).
 
 Inside the `okd/` layer, `-config` Applications sit at a later wave
 than their operator (for example `okd-openshift-ai` at `0`,

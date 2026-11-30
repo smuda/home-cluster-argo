@@ -10,6 +10,8 @@ next to this README and are linked from the index below.
 
 - Platform (this file): operator, namespace, DSCInitialization,
   DataScienceCluster, GatewayConfig, Auth, OdhDashboardConfig.
+- [Node Feature Discovery](docs/node-feature-discovery.md): NFD
+  operator and instance, labels GPU nodes.
 - Other topics (inference, GPU stack, acceptance) are added as
   `docs/<topic>.md` by their own changes.
 
@@ -47,13 +49,13 @@ any of `openshiftAi`, `openshiftAiNodeFeatureDiscovery`,
 `use: true`. Decision: a new project instead of widening `okd`, with
 no wildcards (maintainer decision on #131).
 
-| Field                      | Value                                                                                   | What and why                                                                                                                                                                                                            |
-| -------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| sourceRepos                | https://github.com/smuda/home-cluster-argo.git                                          | Only this repo, not `*`, so the project cannot deploy from elsewhere.                                                                                                                                                   |
-| destinations[].server      | https://kubernetes.default.svc                                                          | The local cluster only, not `*`.                                                                                                                                                                                        |
-| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications                                            | Exact names, no wildcards. Each ticket adds the namespace it needs.                                                                                                                                                     |
-| clusterResourceWhitelist   | Namespace, DSCInitialization, DataScienceCluster, GatewayConfig, Auth                   | Explicit cluster-scoped kinds the charts render, not `*`. Namespace is there because `CreateNamespace=true` with `managedNamespaceMetadata` syncs the namespace as a resource, and Argo CD checks it against this list. |
-| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io) | Exactly the namespaced kinds the charts render. Each ticket adds its own.                                                                                                                                               |
+| Field                      | Value                                                                                                                            | What and why                                                                                                                                                                                                            |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sourceRepos                | https://github.com/smuda/home-cluster-argo.git                                                                                   | Only this repo, not `*`, so the project cannot deploy from elsewhere.                                                                                                                                                   |
+| destinations[].server      | https://kubernetes.default.svc                                                                                                   | The local cluster only, not `*`.                                                                                                                                                                                        |
+| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications, openshift-nfd                                                                      | Exact names, no wildcards. Each ticket adds the namespace it needs.                                                                                                                                                     |
+| clusterResourceWhitelist   | Namespace, DSCInitialization, DataScienceCluster, GatewayConfig, Auth                                                            | Explicit cluster-scoped kinds the charts render, not `*`. Namespace is there because `CreateNamespace=true` with `managedNamespaceMetadata` syncs the namespace as a resource, and Argo CD checks it against this list. |
+| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io), NodeFeatureDiscovery (nfd.openshift.io) | Exactly the namespaced kinds the charts render. Each ticket adds its own.                                                                                                                                               |
 
 Flags in `okd/_start/values.yaml`:
 
@@ -225,11 +227,8 @@ operator `api/` types, both at rhoai-3.5 (links above).
   manage that namespace, so do not fight it.
 - Shipped oauthProxy defaults (not chosen here, since `oauthProxy` is
   omitted): requests 100m CPU and 64Mi, limits 200m and 128Mi.
-- Argo CD permissions: the application controller can only patch API
-  groups listed in
-  `okd/openshift-gitops/clusterrole-openshift-gitops-openshift-gitops-argocd-application-controller.yaml`.
-  Each OpenShift AI API group (`datasciencecluster.opendatahub.io`,
-  `dscinitialization.opendatahub.io`, `opendatahub.io`,
-  `services.platform.opendatahub.io`) is granted there, under
-  "OpenShift AI". Without it the sync fails with "forbidden ... cannot
-  patch resource" (#134). Add any new group there too.
+- Argo CD permissions: the application controller can only patch the API
+  groups listed in the ClusterRole
+  `okd/openshift-gitops/clusterrole-openshift-gitops-openshift-gitops-argocd-application-controller.yaml`
+  (rule "OpenShift AI"). The NFD, GPU and KServe groups are added by
+  their own changes; never widen it to a wildcard.

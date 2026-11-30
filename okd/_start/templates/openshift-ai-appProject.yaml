@@ -32,10 +32,14 @@ spec:
       kind: OperatorGroup
     - group: opendatahub.io
       kind: OdhDashboardConfig
+    - group: nfd.openshift.io
+      kind: NodeFeatureDiscovery
   destinations:
     - namespace: redhat-ods-operator
       server: https://kubernetes.default.svc
     - namespace: redhat-ods-applications
+      server: https://kubernetes.default.svc
+    - namespace: openshift-nfd
       server: https://kubernetes.default.svc
   sourceRepos:
     - https://github.com/smuda/home-cluster-argo.git

@@ -5,3 +5,5 @@ argo:
 
 openshiftAi:
   use: true
+openshiftAiNodeFeatureDiscovery:
+  use: true

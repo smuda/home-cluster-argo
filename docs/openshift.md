@@ -36,6 +36,7 @@ Operator** instead:
 | `open-data-hub-operator`           | Community ODH operator; off everywhere.  |
 | `openshift-ai` (+ config)          | Red Hat OpenShift AI 3.5 (OCP only).     |
 | `openshift-vertical-pod-autoscaler`| VPA operator.                            |
+| `openshift-ai-node-feature-discovery` (+ config) | NFD operator and CR (OCP only); see [node-feature-discovery.md](../okd/openshift-ai/docs/node-feature-discovery.md). |
 | `patch-operator`                   | Applies post-install patches to cluster objects. |
 | `garbage-collector`                | Cleans up orphaned resources.            |
 

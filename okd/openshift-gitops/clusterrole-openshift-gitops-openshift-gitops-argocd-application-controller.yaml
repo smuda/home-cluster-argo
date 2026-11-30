@@ -40,6 +40,7 @@ rules:
   - apiGroups:
       - datasciencecluster.opendatahub.io
       - dscinitialization.opendatahub.io
+      - nfd.openshift.io
       - opendatahub.io
       - services.platform.opendatahub.io
     resources:

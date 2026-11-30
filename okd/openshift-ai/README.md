@@ -14,7 +14,9 @@ next to this README and are linked from the index below.
   operator and instance, labels GPU nodes.
 - [Health checks](docs/health-checks.md): Argo CD health checks for
   DataScienceCluster, GatewayConfig and DSCInitialization.
-- Other topics (inference, GPU stack, acceptance) are added as
+- [Inference](docs/inference.md): Granite on CPU behind an
+  authenticated Route (chart `okd/openshift-ai-inference`).
+- Other topics (GPU stack, acceptance) are added as
   `docs/<topic>.md` by their own changes.
 
 ## Where it runs
@@ -37,12 +39,15 @@ branch, pinned to these commits. The tables below cite them as
 
 ## Applications
 
-| Application             | Wave | Chart                    | Namespace           |
-| ----------------------- | ---- | ------------------------ | ------------------- |
-| okd-openshift-ai        | 0    | okd/openshift-ai/        | redhat-ods-operator |
-| okd-openshift-ai-config | 10   | okd/openshift-ai-config/ | redhat-ods-operator |
+| Application                                    | Wave | Chart                                           | Namespace                  |
+| ---------------------------------------------- | ---- | ----------------------------------------------- | -------------------------- |
+| okd-openshift-ai                               | 0    | okd/openshift-ai/                               | redhat-ods-operator        |
+| okd-openshift-ai-config                        | 10   | okd/openshift-ai-config/                        | redhat-ods-operator        |
+| okd-openshift-ai-node-feature-discovery        | 0    | okd/openshift-ai-node-feature-discovery/        | openshift-nfd              |
+| okd-openshift-ai-node-feature-discovery-config | 10   | okd/openshift-ai-node-feature-discovery-config/ | openshift-nfd              |
+| okd-openshift-ai-inference                     | 20   | okd/openshift-ai-inference/                     | okd-openshift-ai-inference |
 
-Both use the Argo CD project `openshift-ai`
+All five use the Argo CD project `openshift-ai`
 (`okd/_start/templates/openshift-ai-appProject.yaml`), not `okd`. The
 `okd` project only allows `openshift-*` and `okd-*` namespaces, and
 `redhat-ods-operator` matches neither. The project is rendered when
@@ -51,13 +56,18 @@ any of `openshiftAi`, `openshiftAiNodeFeatureDiscovery`,
 `use: true`. Decision: a new project instead of widening `okd`, with
 no wildcards (maintainer decision on #131).
 
-| Field                      | Value                                                                                                                            | What and why                                                                                                                                                                                                            |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| sourceRepos                | https://github.com/smuda/home-cluster-argo.git                                                                                   | Only this repo, not `*`, so the project cannot deploy from elsewhere.                                                                                                                                                   |
-| destinations[].server      | https://kubernetes.default.svc                                                                                                   | The local cluster only, not `*`.                                                                                                                                                                                        |
-| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications, openshift-nfd                                                                      | Exact names, no wildcards. Each ticket adds the namespace it needs.                                                                                                                                                     |
-| clusterResourceWhitelist   | Namespace, DSCInitialization, DataScienceCluster, GatewayConfig, Auth                                                            | Explicit cluster-scoped kinds the charts render, not `*`. Namespace is there because `CreateNamespace=true` with `managedNamespaceMetadata` syncs the namespace as a resource, and Argo CD checks it against this list. |
-| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io), NodeFeatureDiscovery (nfd.openshift.io) | Exactly the namespaced kinds the charts render. Each ticket adds its own.                                                                                                                                               |
+| Field                      | Value                                                                                                                                                                           | What and why                                                                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sourceRepos                | https://github.com/smuda/home-cluster-argo.git                                                                                                                                  | Only this repo, not `*`, so the project cannot deploy from elsewhere.                                                                                                                                                   |
+| destinations[].server      | https://kubernetes.default.svc                                                                                                                                                  | The local cluster only, not `*`.                                                                                                                                                                                        |
+| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications, openshift-nfd, okd-openshift-ai-inference                                                                                         | Exact names, no wildcards. Each ticket adds the namespace it needs.                                                                                                                                                     |
+| clusterResourceWhitelist   | Namespace, DSCInitialization, DataScienceCluster, GatewayConfig, Auth                                                                                                           | Explicit cluster-scoped kinds the charts render, not `*`. Namespace is there because `CreateNamespace=true` with `managedNamespaceMetadata` syncs the namespace as a resource, and Argo CD checks it against this list. |
+| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io), NodeFeatureDiscovery (nfd.openshift.io), plus the inference kinds in docs/inference.md | Exactly the namespaced kinds the charts render. Each ticket adds its own.                                                                                                                                               |
+
+The kind allowlists apply to every destination in the project, not per
+namespace, so the project may sync any listed kind into any listed
+namespace (for example a RoleBinding into openshift-nfd). Accepted,
+because the project only accepts this repository.
 
 Flags in `okd/_start/values.yaml`:
 

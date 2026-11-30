@@ -34,12 +34,26 @@ spec:
       kind: OdhDashboardConfig
     - group: nfd.openshift.io
       kind: NodeFeatureDiscovery
+    - group: serving.kserve.io
+      kind: ServingRuntime
+    - group: serving.kserve.io
+      kind: InferenceService
+    - group: ''
+      kind: ServiceAccount
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+    - group: networking.k8s.io
+      kind: NetworkPolicy
   destinations:
     - namespace: redhat-ods-operator
       server: https://kubernetes.default.svc
     - namespace: redhat-ods-applications
       server: https://kubernetes.default.svc
     - namespace: openshift-nfd
+      server: https://kubernetes.default.svc
+    - namespace: okd-openshift-ai-inference
       server: https://kubernetes.default.svc
   sourceRepos:
     - https://github.com/smuda/home-cluster-argo.git

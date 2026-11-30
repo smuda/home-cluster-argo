@@ -1,0 +1,48 @@
+# Every setting is documented in okd/openshift-ai/docs/inference.md.
+
+# InferenceService name. Also the served model name (KServe fills
+# --served-model-name with it) and the prefix of the predictor and
+# client ServiceAccounts. At most 53 characters (-predictor suffix).
+name: granite-3-2-2b-instruct
+
+# Runtimes are copies of the odh-model-controller rhoai-3.5 templates.
+# Only the image and imagePullPolicy differ. The images are floating
+# 3.5 tags, not digests.
+runtimes:
+  vllmCpuX86:
+    use: true
+    image: registry.redhat.io/rhaii/vllm-cpu-rhel9:3.5
+  vllmCuda:
+    use: true
+    image: registry.redhat.io/rhaii/vllm-cuda-rhel9:3.5
+
+model:
+  # Tag 3.0 of rhai/modelcar-redhatai-granite-3-2-2b-instruct, pinned by
+  # manifest list digest. Red Hat Ecosystem Catalog.
+  storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
+  runtime: vllm-cpu-x86-runtime
+  maxModelLen: 8192
+  dtype: bfloat16
+  # GiB, VLLM_CPU_KVCACHE_SPACE. Written as a string in the env.
+  kvCacheSpace: 4
+  resources:
+    requests:
+      cpu: "6"
+      memory: 12Gi
+    limits:
+      cpu: "6"
+      memory: 12Gi
+  startupProbe:
+    periodSeconds: 10
+    failureThreshold: 90
+    timeoutSeconds: 5
+  readinessProbe:
+    periodSeconds: 10
+    timeoutSeconds: 5
+  livenessProbe:
+    periodSeconds: 30
+    failureThreshold: 3
+    timeoutSeconds: 5
+
+# Router timeout copied to the Route by odh-model-controller.
+routeTimeout: 5m

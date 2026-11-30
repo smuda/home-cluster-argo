@@ -43,6 +43,7 @@ rules:
       - nfd.openshift.io
       - opendatahub.io
       - services.platform.opendatahub.io
+      - serving.kserve.io
     resources:
       - "*"
     verbs:

@@ -7,3 +7,5 @@ openshiftAi:
   use: true
 openshiftAiNodeFeatureDiscovery:
   use: true
+openshiftAiInference:
+  use: true

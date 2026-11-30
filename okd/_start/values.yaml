@@ -60,6 +60,12 @@ openshiftAiNodeFeatureDiscovery:
   podSecurityLevel: privileged
   config:
     use: true
+openshiftAiInference:
+  # OCP only (values-ocp.yaml turns it on). Granite on CPU behind an
+  # authenticated Route: okd/openshift-ai/docs/inference.md.
+  use: false
+  namespace: okd-openshift-ai-inference
+  podSecurityLevel: restricted
 openshiftGitOpsOperator:
   use: true
 openshiftLogging:

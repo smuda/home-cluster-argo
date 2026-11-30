@@ -1,0 +1,52 @@
+{{- if .Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService" }}
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: {{ .Values.name }}
+  labels:
+    # odh-model-controller creates the Route for this value.
+    networking.kserve.io/visibility: exposed
+  annotations:
+    serving.kserve.io/deploymentMode: Standard
+    # kube-rbac-proxy on 8443 and a reencrypt Route.
+    security.opendatahub.io/enable-auth: "true"
+    haproxy.router.openshift.io/timeout: {{ .Values.routeTimeout }}
+spec:
+  predictor:
+    # Nothing creates this ServiceAccount; see serviceaccount.yaml.
+    serviceAccountName: {{ .Values.name }}-predictor
+    deploymentStrategy:
+      type: Recreate
+    model:
+      modelFormat:
+        name: vLLM
+      runtime: {{ .Values.model.runtime }}
+      storageUri: {{ .Values.model.storageUri }}
+      args:
+        - --max-model-len={{ .Values.model.maxModelLen }}
+        - --dtype={{ .Values.model.dtype }}
+      env:
+        - name: VLLM_CPU_KVCACHE_SPACE
+          value: {{ .Values.model.kvCacheSpace | quote }}
+        - name: VLLM_NO_USAGE_STATS
+          value: "1"
+        - name: DO_NOT_TRACK
+          value: "1"
+      resources:
+        {{- .Values.model.resources | toYaml | nindent 8 }}
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8080
+        {{- .Values.model.startupProbe | toYaml | nindent 8 }}
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8080
+        {{- .Values.model.readinessProbe | toYaml | nindent 8 }}
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8080
+        {{- .Values.model.livenessProbe | toYaml | nindent 8 }}
+{{- end }}

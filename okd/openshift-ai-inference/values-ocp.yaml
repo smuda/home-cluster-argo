@@ -1,5 +1,5 @@
 cpu:
-  model:
+  defaults:
     # 4 CPUs: no OCP node has 6 CPUs free. Request = limit keeps
     # Guaranteed QoS. Memory comes from values.yaml. See
     # "Predictor on control-plane nodes" in

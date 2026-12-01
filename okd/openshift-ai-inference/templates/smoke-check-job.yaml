@@ -1,10 +1,12 @@
+{{- include "inference.validate" . }}
 {{- if and .Values.smokeCheck.enabled (.Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService") }}
+{{- $n := 0 }}
 {{- range $type := list "cpu" "cuda" }}
-{{- $m := index $.Values $type }}
-{{- if $m.use }}
-{{- if not (eq $type "cpu") }}
+{{- range $key, $inst := (include "inference.instances" (dict "root" $ "type" $type) | fromYaml) }}
+{{- if $n }}
 ---
 {{- end }}
+{{- $n = add1 $n }}
 # PostSync hook: one real chat request as the client ServiceAccount
 # through kube-rbac-proxy, so a green Application means the model
 # answers. A failed hook fails the sync and the Application retry
@@ -12,7 +14,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ $m.name }}-smoke-check
+  name: {{ $key }}-smoke-check
   annotations:
     argocd.argoproj.io/hook: PostSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
@@ -22,7 +24,7 @@ spec:
   template:
     spec:
       restartPolicy: Never
-      serviceAccountName: {{ $m.name }}-client
+      serviceAccountName: {{ $key }}-client
       automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
@@ -30,8 +32,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: smoke-check
-          image: {{ $.Values.smokeCheck.image.repository }}:{{ $.Values.smokeCheck.image.tag }}
-          imagePullPolicy: {{ $.Values.smokeCheck.image.pullPolicy }}
+          image: {{ printf "%s:%s" $.Values.smokeCheck.image.repository $.Values.smokeCheck.image.tag | quote }}
+          imagePullPolicy: {{ $.Values.smokeCheck.image.pullPolicy | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -46,9 +48,9 @@ spec:
               memory: 64Mi
           env:
             - name: MODEL
-              value: {{ $m.name | quote }}
+              value: {{ include "inference.servedName" (dict "root" $ "type" $type "key" $key) | quote }}
             - name: URL
-              value: {{ printf "https://%s-predictor.%s.svc:8443/v1/chat/completions" $m.name $.Release.Namespace | quote }}
+              value: {{ printf "https://%s-predictor.%s.svc:8443/v1/chat/completions" $key $.Release.Namespace | quote }}
           command:
             - /bin/bash
             - -c

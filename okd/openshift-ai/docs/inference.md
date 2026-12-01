@@ -47,53 +47,136 @@ InferenceService because of the RBAC escalation check: the Role grants
 that `get`, and the controller can only create a Role whose
 permissions it holds.
 
-## Model types
+## Instances
 
-The chart serves one model per type. `values.yaml` has one block per
-type, `cpu` and `cuda`, and the templates for the type-specific
-objects live in `templates/cpu/` and `templates/cuda/`. A type renders
-only when its `use` is true: `cpu.use` is true, `cuda.use` is false.
-`routeTimeout` and `smokeCheck` are shared by both types.
+The chart serves any number of models of each type. `values.yaml` has
+one block per type, `cpu` and `cuda`, each with three keys:
 
-| Object                | Template                                 | Name                                      |
-| --------------------- | ---------------------------------------- | ----------------------------------------- |
-| ServingRuntime (cpu)  | `templates/cpu/servingruntime.yaml`      | `vllm-cpu-x86-runtime`                    |
-| ServingRuntime (cuda) | `templates/cuda/servingruntime.yaml`     | `vllm-cuda-runtime`                       |
-| InferenceService      | `templates/<type>/inferenceservice.yaml` | `<type>.name`                             |
-| ServiceAccounts       | `templates/serviceaccount.yaml`          | `<name>-predictor`, `<name>-client`       |
-| Role and RoleBinding  | `templates/role.yaml`                    | `<name>-client`                           |
-| NetworkPolicy (cpu)   | `templates/networkpolicy.yaml`           | `<release>-predictor-ingress`             |
-| NetworkPolicy (cuda)  | `templates/networkpolicy.yaml`           | `<release>-<cuda.name>-predictor-ingress` |
-| Job                   | `templates/smoke-check-job.yaml`         | `<name>-smoke-check`                      |
+- `runtime.image`: the image of the type's ServingRuntime.
+- `defaults`: the settings every instance of the type starts from.
+- `instances`: a map from instance name to that instance's settings.
 
-The cpu NetworkPolicy name must not change: Argo CD prunes before it
-creates, so a new name would delete the live policy first and leave
-vLLM on 8080 open. The cuda policy carries the model name so both can
-exist in one release.
+`routeTimeout` and `smokeCheck` are shared by every instance. The
+ServingRuntime of a type renders when the type has at least one
+instance. `values.yaml` defines one cpu instance,
+`granite-3-2-2b-instruct`, and no cuda instance, so
+`vllm-cuda-runtime` is not rendered.
 
-`templates/validate.yaml` fails the render, naming the key, when:
+The instance name is the key in `instances`. It is the InferenceService
+name and the prefix of the predictor and client ServiceAccounts, the
+Role, the RoleBinding and the smoke Job. It must be a DNS-1035 label of
+at most 51 characters (the `-predictor` and `-smoke-check` suffixes keep
+the derived names within 63) and unique across `cpu.instances` and
+`cuda.instances`.
 
-- an enabled type has no `name`, or a name that is not a DNS-1035
-  label of at most 53 characters;
-- both types are enabled with the same name;
-- `cuda.use` is true and `cuda.model.storageUri` is empty or not
-  pinned by digest (`@sha256:`);
-- the smoke check is enabled and `scripts/smoke-check.sh` is missing
-  or empty.
+| Object                | Template                                 | Name                                        |
+| --------------------- | ---------------------------------------- | ------------------------------------------- |
+| ServingRuntime (cpu)  | `templates/cpu/servingruntime.yaml`      | `vllm-cpu-x86-runtime`                      |
+| ServingRuntime (cuda) | `templates/cuda/servingruntime.yaml`     | `vllm-cuda-runtime`                         |
+| InferenceService      | `templates/<type>/inferenceservice.yaml` | `<instance>`                                |
+| ServiceAccounts       | `templates/serviceaccount.yaml`          | `<instance>-predictor`, `<instance>-client` |
+| Role and RoleBinding  | `templates/role.yaml`                    | `<instance>-client`                         |
+| Job                   | `templates/smoke-check-job.yaml`         | `<instance>-smoke-check`                    |
+| NetworkPolicy (one)   | `templates/networkpolicy.yaml`           | `<release>-predictor-ingress`               |
 
-To serve a CUDA model, set `cuda.use: true`, `cuda.name` (the served
-model name), `cuda.model.storageUri` (pinned by digest) and, if
-needed, `cuda.model.resources` (default one `nvidia.com/gpu`),
-`cuda.model.tolerations` and `cuda.model.affinity`. The cuda
-InferenceService passes no `--max-model-len` or `--dtype` and sets no
-`VLLM_CPU_KVCACHE_SPACE`; it keeps `VLLM_NO_USAGE_STATS` and
-`DO_NOT_TRACK`. The GPU platform is in [gpu.md](gpu.md).
+The NetworkPolicy is one object for the release. Its name must not
+change: Argo CD prunes before it creates, so a new name would delete
+the live policy first and leave vLLM on 8080 open.
+
+Under an instance, the `model` block holds:
+
+| Key              | Required | What and why                                                                                                                         |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| model.storageUri | yes      | The modelcar image: an `oci://` URI pinned by digest (`@sha256:` and 64 hex digits), so a tag move cannot change the served weights. |
+| model.name       | no       | The served model name, the `model` field of a request. Defaults to the instance name. Matches `^[A-Za-z0-9][A-Za-z0-9._/:-]*$`.      |
+
+When `model.name` differs from the instance name, the
+InferenceService adds `--served-model-name=<model.name>` to the model
+args. KServe appends the InferenceService args after the runtime args,
+so the flag overrides the runtime's `--served-model-name={{.Name}}`
+(kserve `pkg/controller/v1beta1/inferenceservice/utils/utils.go`).
+When the two are equal, no extra arg is rendered. The smoke Job sends
+the served name as `MODEL`.
+
+Every other key under an instance is a setting with the same name as
+in the type's `defaults`: `maxModelLen`, `dtype`, `kvCacheSpace`,
+`resources`, `tolerations`, `affinity` and the three probes for cpu;
+`resources`, `tolerations`, `affinity` and the three probes for cuda.
+The effective settings are the type's `defaults` merged with the
+instance, the instance winning. Maps merge deeply, so an instance can
+override `resources.limits.cpu` alone. Lists replace, so an instance
+`tolerations` replaces the default list. An empty value (`[]`, `{}`,
+`""`, 0) in an instance does not override a non-empty default.
+
+Two cpu instances can share a model and differ in settings:
+
+```yaml
+cpu:
+  instances:
+    granite-short:
+      model:
+        storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
+      maxModelLen: 2048
+    granite-long:
+      model:
+        name: granite
+        storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
+      maxModelLen: 16384
+```
+
+A CUDA instance sets the model and, if needed, the GPU settings
+(`defaults.resources` is one `nvidia.com/gpu`):
+
+```yaml
+cuda:
+  instances:
+    my-gpu-model:
+      model:
+        storageUri: oci://registry.example.com/models/my-model@sha256:<digest>
+      resources:
+        limits:
+          nvidia.com/gpu: "2"
+```
+
+The cuda InferenceService passes no `--max-model-len` or `--dtype`
+and sets no `VLLM_CPU_KVCACHE_SPACE`; it keeps `VLLM_NO_USAGE_STATS`
+and `DO_NOT_TRACK`. The GPU platform is in [gpu.md](gpu.md).
+
+A `values-<type>.yaml` removes one base instance with
+`<instance>: null` under `instances`, and a whole type with
+`instances: null`. Only `null` removes instances: `{}` in an override
+file merges into the base map and keeps the base instances. `instances`
+is a map: any other non-null value fails the render ("remove
+instances with null").
+
+`defaults` takes no `model` key: the model is per instance.
+
+The rules live in `templates/_helpers.tpl`. `templates/validate.yaml`
+and the InferenceService and smoke Job templates include them, and
+they fail the render, naming the key path, when:
+
+- an instance is not a map;
+- an instance name is not a DNS-1035 label of at most 51 characters;
+- an instance name is used in both `cpu.instances` and
+  `cuda.instances`;
+- `model.storageUri` is empty or not an `oci://` URI pinned by digest
+  (`@sha256:` and 64 hex digits);
+- `model.name` is empty or does not match the pattern above;
+- `defaults` has a `model` key;
+- a cpu instance's effective `maxModelLen` or `kvCacheSpace` is not a
+  positive integer, or its `dtype` is not one of `auto`, `half`,
+  `float16`, `bfloat16`, `float`, `float32`;
+- `<type>.instances` is set and is not a map;
+- the smoke check is enabled, an instance exists and
+  `scripts/smoke-check.sh` is missing or empty.
 
 ## ServingRuntimes
 
-`vllm-cpu-x86-runtime` renders with `cpu.use` and `vllm-cuda-runtime`
-with `cuda.use`. `cuda.use` is false, so `vllm-cuda-runtime` is not
-rendered. The images are `cpu.runtime.image` and `cuda.runtime.image`.
+`vllm-cpu-x86-runtime` renders when `cpu.instances` is not empty and
+`vllm-cuda-runtime` when `cuda.instances` is not empty. `cuda.instances`
+is empty, so `vllm-cuda-runtime` is not rendered. The images are
+`cpu.runtime.image` and `cuda.runtime.image`. Every instance of a type
+uses the type's one ServingRuntime.
 
 Source: `config/runtimes/vllm/vllm-cpu-x86-template.yaml` and
 `vllm-cuda-template.yaml` in odh-model-controller at rhoai-3.5. They
@@ -135,11 +218,12 @@ the runtime by digest if that matters.
 
 ## InferenceService
 
-`granite-3-2-2b-instruct` (value `cpu.name`). It is also the served
-model name, because KServe substitutes it into `--served-model-name`.
-It must be at most 53 characters because of the `-predictor` suffix.
-The table describes the cpu InferenceService; its values are under
-`cpu.model`.
+One InferenceService per instance, named after the instance key. Unless
+`model.name` is set, the instance name is also the served model name,
+because KServe substitutes it into `--served-model-name`. The table
+describes the cpu instance `granite-3-2-2b-instruct`; its settings come
+from `cpu.defaults` and `cpu.instances.granite-3-2-2b-instruct`, with
+the OCP values in `values-ocp.yaml`.
 
 | Setting                                        | Value                                                                                              | What and why                                                                                                                                                                                  |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -213,12 +297,12 @@ oc adm policy who-can get inferenceservices.serving.kserve.io \
 
 ## NetworkPolicy
 
-`<release>-predictor-ingress` for the cpu model (on OCP
+One policy for the release, `<release>-predictor-ingress` (on OCP
 `okd-openshift-ai-inference-predictor-ingress`, from the Application's
-`releaseName`; the cuda model uses
-`<release>-<cuda.name>-predictor-ingress`) selects the predictor pods by
-`serving.kserve.io/inferenceservice: <isvc>` and allows ingress on TCP
-8443 from any source, and a second rule that allows TCP 8080 only from
+`releaseName`). It selects the predictor pods of every instance with
+`serving.kserve.io/inferenceservice In [<instance>, ...]` (all
+instance names of both types, sorted) and allows ingress on TCP 8443
+from any source, and a second rule that allows TCP 8080 only from
 namespaces labelled `network.openshift.io/policy-group: monitoring`.
 On OCP 4.22 those are `openshift-monitoring` and
 `openshift-user-workload-monitoring`; list them with
@@ -252,7 +336,7 @@ observability stack is not deployed.
 
 ## Smoke check
 
-A PostSync hook Job per enabled type, `<isvc>-smoke-check`
+A PostSync hook Job per instance, `<isvc>-smoke-check`
 (`templates/smoke-check-job.yaml`), sends one real chat request as the
 client ServiceAccount through kube-rbac-proxy on 8443. A green
 `okd-openshift-ai-inference` therefore means the model answers, not
@@ -311,7 +395,10 @@ change for the Job.
 ## Predictor on control-plane nodes
 
 On OCP the predictor tolerates the master taint and prefers workers,
-so it may run on a control-plane node.
+so it may run on a control-plane node. Every cpu instance inherits
+the master toleration, the affinity and the CPU and memory from
+`cpu.defaults` in `values-ocp.yaml`, so each added cpu instance can
+land on a control-plane node and adds its own 4 CPUs and 15Gi there.
 
 Blast radius: everyone with `get` on the InferenceService can send
 input that vLLM, torch and tokenizers parse, and the runtime image is

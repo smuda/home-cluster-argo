@@ -1,8 +1,18 @@
-{{- if and .Values.cpu.use (.Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService") }}
+{{- include "inference.validate" . }}
+{{- if .Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService" }}
+{{- $n := 0 }}
+{{- range $key, $inst := (include "inference.instances" (dict "root" $ "type" "cpu") | fromYaml) }}
+{{- $ctx := dict "root" $ "type" "cpu" "key" $key }}
+{{- $s := include "inference.settings" $ctx | fromYaml }}
+{{- $served := include "inference.servedName" $ctx }}
+{{- if $n }}
+---
+{{- end }}
+{{- $n = add1 $n }}
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: {{ .Values.cpu.name }}
+  name: {{ $key }}
   labels:
     # odh-model-controller creates the Route for this value.
     networking.kserve.io/visibility: exposed
@@ -10,18 +20,18 @@ metadata:
     serving.kserve.io/deploymentMode: Standard
     # kube-rbac-proxy on 8443 and a reencrypt Route.
     security.opendatahub.io/enable-auth: "true"
-    haproxy.router.openshift.io/timeout: {{ .Values.routeTimeout }}
+    haproxy.router.openshift.io/timeout: {{ $.Values.routeTimeout | quote }}
 spec:
   predictor:
     # Nothing creates this ServiceAccount; see serviceaccount.yaml.
-    serviceAccountName: {{ .Values.cpu.name }}-predictor
+    serviceAccountName: {{ $key }}-predictor
     deploymentStrategy:
       type: Recreate
-    {{- with .Values.cpu.model.tolerations }}
+    {{- with $s.tolerations }}
     tolerations:
       {{- toYaml . | nindent 6 }}
     {{- end }}
-    {{- with .Values.cpu.model.affinity }}
+    {{- with $s.affinity }}
     affinity:
       {{- toYaml . | nindent 6 }}
     {{- end }}
@@ -29,32 +39,36 @@ spec:
       modelFormat:
         name: vLLM
       runtime: vllm-cpu-x86-runtime
-      storageUri: {{ .Values.cpu.model.storageUri }}
+      storageUri: {{ $s.model.storageUri | quote }}
       args:
-        - --max-model-len={{ .Values.cpu.model.maxModelLen }}
-        - --dtype={{ .Values.cpu.model.dtype }}
+        - {{ printf "--max-model-len=%d" (int64 $s.maxModelLen) | quote }}
+        - {{ printf "--dtype=%s" $s.dtype | quote }}
+        {{- if ne $served $key }}
+        - {{ printf "--served-model-name=%s" $served | quote }}
+        {{- end }}
       env:
         - name: VLLM_CPU_KVCACHE_SPACE
-          value: {{ .Values.cpu.model.kvCacheSpace | quote }}
+          value: {{ printf "%d" (int64 $s.kvCacheSpace) | quote }}
         - name: VLLM_NO_USAGE_STATS
           value: "1"
         - name: DO_NOT_TRACK
           value: "1"
       resources:
-        {{- .Values.cpu.model.resources | toYaml | nindent 8 }}
+        {{- $s.resources | toYaml | nindent 8 }}
       startupProbe:
         httpGet:
           path: /health
           port: 8080
-        {{- .Values.cpu.model.startupProbe | toYaml | nindent 8 }}
+        {{- $s.startupProbe | toYaml | nindent 8 }}
       readinessProbe:
         httpGet:
           path: /health
           port: 8080
-        {{- .Values.cpu.model.readinessProbe | toYaml | nindent 8 }}
+        {{- $s.readinessProbe | toYaml | nindent 8 }}
       livenessProbe:
         httpGet:
           path: /health
           port: 8080
-        {{- .Values.cpu.model.livenessProbe | toYaml | nindent 8 }}
+        {{- $s.livenessProbe | toYaml | nindent 8 }}
+{{- end }}
 {{- end }}

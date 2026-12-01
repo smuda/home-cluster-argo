@@ -1,31 +1,32 @@
+{{- $names := list }}
 {{- range $type := list "cpu" "cuda" }}
-{{- $m := index $.Values $type }}
-{{- if $m.use }}
-{{- if not (eq $type "cpu") }}
----
+{{- range $key := keys (include "inference.instances" (dict "root" $ "type" $type) | fromYaml) }}
+{{- $names = append $names $key }}
 {{- end }}
-# Predictor pods accept ingress on the kube-rbac-proxy port (8443)
-# from any source (the Route's router and in-cluster callers); the
-# proxy authenticates. vLLM on 8080 is reachable only from the
-# OpenShift monitoring namespaces: user-workload Prometheus scrapes
-# vLLM /metrics through the ServiceMonitor KServe creates. Every other
-# pod gets 8443 only.
+{{- end }}
+{{- $names = sortAlpha $names }}
+{{- if $names }}
+# The chart's predictor pods accept ingress on the kube-rbac-proxy
+# port (8443) from any source (the Route's router and in-cluster
+# callers); the proxy authenticates. vLLM on 8080 is reachable only
+# from the OpenShift monitoring namespaces: user-workload Prometheus
+# scrapes vLLM /metrics through the ServiceMonitor KServe creates.
+# Every other pod gets 8443 only.
 # There is no default-deny policy: only Ingress is restricted, and
 # predictor egress is open.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  {{- if eq $type "cpu" }}
   # Do not rename: Argo CD prunes before it creates, so a new name
   # would delete the live policy first and leave vLLM 8080 open.
-  name: {{ $.Release.Name }}-predictor-ingress
-  {{- else }}
-  name: {{ $.Release.Name }}-{{ $m.name }}-predictor-ingress
-  {{- end }}
+  name: {{ .Release.Name }}-predictor-ingress
 spec:
   podSelector:
-    matchLabels:
-      serving.kserve.io/inferenceservice: {{ $m.name }}
+    matchExpressions:
+      - key: serving.kserve.io/inferenceservice
+        operator: In
+        values:
+          {{- toYaml $names | nindent 10 }}
   policyTypes:
     - Ingress
   ingress:
@@ -39,5 +40,4 @@ spec:
       ports:
         - port: 8080
           protocol: TCP
-{{- end }}
 {{- end }}

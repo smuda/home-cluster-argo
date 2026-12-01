@@ -33,9 +33,9 @@ Keep admin on the `nvidia-gpu-operator` namespace to cluster admins and
 run nothing else there: it is at the privileged Pod Security level (the
 SCCs still gate which pods may use it).
 
-A GPU model is served by the `cuda` block of
+A GPU model is served by an instance under `cuda.instances` of
 `okd/openshift-ai-inference`; see [inference.md](inference.md) under
-"Model types".
+"Instances".
 
 ## Idle cost and status
 

@@ -1,4 +1,4 @@
-{{- if and .Values.cpu.use (.Capabilities.APIVersions.Has "serving.kserve.io/v1alpha1/ServingRuntime") }}
+{{- if and (gt (len (include "inference.instances" (dict "root" $ "type" "cpu") | fromYaml)) 0) (.Capabilities.APIVersions.Has "serving.kserve.io/v1alpha1/ServingRuntime") }}
 # Copy of objects[0] of vllm-cpu-x86-template.yaml, odh-model-controller
 # rhoai-3.5. Only image and imagePullPolicy differ.
 apiVersion: serving.kserve.io/v1alpha1
@@ -21,7 +21,7 @@ spec:
       name: vLLM
   containers:
     - name: kserve-container
-      image: {{ .Values.cpu.runtime.image }}
+      image: {{ .Values.cpu.runtime.image | quote }}
       imagePullPolicy: Always
       command:
         - python

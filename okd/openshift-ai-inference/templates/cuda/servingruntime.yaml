@@ -1,4 +1,4 @@
-{{- if and .Values.cuda.use (.Capabilities.APIVersions.Has "serving.kserve.io/v1alpha1/ServingRuntime") }}
+{{- if and (gt (len (include "inference.instances" (dict "root" $ "type" "cuda") | fromYaml)) 0) (.Capabilities.APIVersions.Has "serving.kserve.io/v1alpha1/ServingRuntime") }}
 # Copy of objects[0] of vllm-cuda-template.yaml, odh-model-controller
 # rhoai-3.5. Only image and imagePullPolicy differ.
 apiVersion: serving.kserve.io/v1alpha1
@@ -22,7 +22,7 @@ spec:
       name: vLLM
   containers:
     - name: kserve-container
-      image: {{ .Values.cuda.runtime.image }}
+      image: {{ .Values.cuda.runtime.image | quote }}
       imagePullPolicy: Always
       command:
         - python

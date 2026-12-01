@@ -1,24 +1,19 @@
 # Every setting is documented in okd/openshift-ai/docs/inference.md.
 
-# One block per model type. An enabled type renders its own
-# ServingRuntime, InferenceService, ServiceAccounts, Role,
-# RoleBinding, NetworkPolicy and smoke Job.
+# One block per model type. Each type has a ServingRuntime, a
+# defaults block and a map of instances. An instance renders its own
+# InferenceService, ServiceAccounts, Role, RoleBinding and smoke Job;
+# one NetworkPolicy covers every instance.
 cpu:
-  use: true
-  # InferenceService name. Also the served model name (KServe fills
-  # --served-model-name with it) and the prefix of the predictor and
-  # client ServiceAccounts. A DNS-1035 label of at most 53 characters
-  # (-predictor suffix); templates/validate.yaml enforces both.
-  name: granite-3-2-2b-instruct
   runtime:
     # The ServingRuntime is a copy of the odh-model-controller
     # rhoai-3.5 template. Only the image and imagePullPolicy differ.
     # The image is a floating 3.5 tag, not a digest.
     image: registry.redhat.io/rhaii/vllm-cpu-rhel9:3.5
-  model:
-    # Tag 3.0 of rhai/modelcar-redhatai-granite-3-2-2b-instruct, pinned by
-    # manifest list digest. Red Hat Ecosystem Catalog.
-    storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
+  # Every cpu instance starts from these settings; an instance
+  # overrides any key. Maps merge deeply, lists replace, and an empty
+  # value in an instance does not override a non-empty default.
+  defaults:
     maxModelLen: 8192
     dtype: bfloat16
     # GiB, VLLM_CPU_KVCACHE_SPACE. Written as a string in the env.
@@ -47,20 +42,33 @@ cpu:
       periodSeconds: 30
       failureThreshold: 3
       timeoutSeconds: 5
+  # Instance name -> settings. The name is the InferenceService name
+  # and the prefix of the predictor and client ServiceAccounts, the
+  # Role, the RoleBinding and the smoke Job. A DNS-1035 label of at
+  # most 51 characters (<name>-smoke-check stays within 63), unique
+  # across cpu and cuda; templates/_helpers.tpl enforces both.
+  # model.storageUri is required: an oci:// URI pinned by digest
+  # (@sha256: and 64 hex digits). model.name is the served model name
+  # and defaults to the instance name. defaults takes no model key.
+  # Every other key overrides the same key in defaults. A
+  # values-<type>.yaml removes an instance with <name>: null and a
+  # whole type with instances: null. Only null removes: {} merges into
+  # this map and keeps the instances.
+  instances:
+    granite-3-2-2b-instruct:
+      model:
+        # Tag 3.0 of rhai/modelcar-redhatai-granite-3-2-2b-instruct, pinned by
+        # manifest list digest. Red Hat Ecosystem Catalog.
+        storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
 
 cuda:
-  use: false
-  # Set name and model.storageUri with use: true.
-  name: ""
   runtime:
     # The ServingRuntime is a copy of the odh-model-controller
     # rhoai-3.5 template. Only the image and imagePullPolicy differ.
     # The image is a floating 3.5 tag, not a digest.
     image: registry.redhat.io/rhaii/vllm-cuda-rhel9:3.5
-  model:
-    # Must be pinned by digest (@sha256:); templates/validate.yaml
-    # enforces it.
-    storageUri: ""
+  # Same merge rules as cpu.defaults.
+  defaults:
     resources:
       limits:
         nvidia.com/gpu: "1"
@@ -77,6 +85,8 @@ cuda:
       periodSeconds: 30
       failureThreshold: 3
       timeoutSeconds: 5
+  # Same shape as cpu.instances.
+  instances: {}
 
 # Router timeout copied to the Route by odh-model-controller.
 routeTimeout: 5m

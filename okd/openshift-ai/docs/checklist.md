@@ -1,11 +1,11 @@
 # First-install checklist
 
 Verifies on the cluster what reading the sources could not. Run it
-once after the first sync of OpenShift AI on OCP (#131). Index and
+once after the first sync of OpenShift AI on OCP. Index and
 platform: [../README.md](../README.md).
 
 Who runs it: a human with `oc` access to the cluster and a laptop
-outside the cluster (rows 6 and 17 need that vantage point; #141).
+outside the cluster (rows 6 and 17 need that vantage point).
 The commands only read, with these exceptions: row 1 may trigger an
 Argo CD sync, row 5 creates a short-lived test pod, rows 6 and 7
 create short-lived tokens and send requests to the model, and rows 14
@@ -348,8 +348,7 @@ oc -n okd-openshift-ai-inference logs deploy/granite-3-2-2b-instruct-predictor \
 ### 15. Peak memory after rows 6 and 7
 
 Expected: under `15Gi` (15360Mi). Run it after rows 6 and 7 so it
-includes real requests. The cgroup value is in bytes. Earlier
-measurement: 10949Mi against the old 12Gi limit.
+includes real requests. The cgroup value is in bytes.
 
 ```shell
 oc -n okd-openshift-ai-inference exec deploy/granite-3-2-2b-instruct-predictor \
@@ -413,7 +412,7 @@ directories. If RUN_ID is empty, no run for that directory exists yet
 Or in GitHub: Insights, Dependency graph, Dependabot, and open the
 log of the run for `/okd/openshift-ai-inference`.
 
-## Open unknowns from #131
+## Open unknowns
 
 | Unknown                                     | Where it is answered                     |
 | ------------------------------------------- | ---------------------------------------- |

@@ -56,13 +56,12 @@ The OpenShift AI docs referenced above:
 `openshiftAi` is on in `okd/_start/values-ocp.yaml` only, as are the
 NFD, GPU operator and inference flags. Its seven Applications (see the
 table in `okd/openshift-ai/README.md`, for example `okd-openshift-ai`
-and `okd-openshift-ai-config`) use the
-Argo CD project `openshift-ai`
+and `okd-openshift-ai-config`) use the Argo CD project `openshift-ai`
 (`okd/_start/templates/openshift-ai-appProject.yaml`) because the `okd`
 project allows only `openshift-*` and `okd-*` namespaces. The project
-is rendered when any OpenShift AI flag is on. The config Application is
-the first to set `syncPolicy.retry` (CRDs do not exist on a first
-sync) and follows the parent `use`.
+is rendered when any OpenShift AI flag is on. Each `-config`
+Application sets `syncPolicy.retry` (CRDs do not exist on a first
+sync) and follows its parent's `use`.
 Settings and reasons: `okd/openshift-ai/README.md`.
 
 ## SCC and Pod Security

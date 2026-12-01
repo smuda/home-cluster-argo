@@ -28,8 +28,8 @@ next to this README and are linked from the index below.
 Only on OCP. `openshiftAi.use` is `false` in
 `okd/_start/values.yaml` and `true` only in
 `okd/_start/values-ocp.yaml`. OKD and hcp do not install it: OKD has no
-Red Hat catalog, and hcp has no entry on purpose (#118). Do not run it
-beside the community Open Data Hub operator.
+Red Hat catalog, and `values-hcp.yaml` does not turn it on. Do not run
+it beside the community Open Data Hub operator.
 
 Sources are Red Hat's own chart and the operator code at the rhoai-3.5
 branch, pinned to these commits. The tables below cite them as
@@ -65,9 +65,9 @@ explicitly, with no wildcards.
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | sourceRepos                | https://github.com/smuda/home-cluster-argo.git                                                                                                                                                                             | Only this repo, not `*`, so the project cannot deploy from elsewhere.                                                                                                                                                   |
 | destinations[].server      | https://kubernetes.default.svc                                                                                                                                                                                             | The local cluster only, not `*`.                                                                                                                                                                                        |
-| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications, openshift-nfd, okd-openshift-ai-inference, nvidia-gpu-operator                                                                                                               | Exact names, no wildcards. Each ticket adds the namespace it needs.                                                                                                                                                     |
+| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications, openshift-nfd, okd-openshift-ai-inference, nvidia-gpu-operator                                                                                                               | Exact names, no wildcards.                                                                                                                                                                                              |
 | clusterResourceWhitelist   | Namespace, DSCInitialization, DataScienceCluster, GatewayConfig, Auth, ClusterPolicy (nvidia.com)                                                                                                                          | Explicit cluster-scoped kinds the charts render, not `*`. Namespace is there because `CreateNamespace=true` with `managedNamespaceMetadata` syncs the namespace as a resource, and Argo CD checks it against this list. |
-| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io), NodeFeatureDiscovery (nfd.openshift.io), plus the inference kinds in docs/inference.md, including Job (batch) for the smoke check | Exactly the namespaced kinds the charts render. Each ticket adds its own.                                                                                                                                               |
+| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io), NodeFeatureDiscovery (nfd.openshift.io), plus the inference kinds in docs/inference.md, including Job (batch) for the smoke check | Exactly the namespaced kinds the charts render.                                                                                                                                                                         |
 
 The kind allowlists apply to every destination in the project, not per
 namespace, so the project may sync any listed kind into any listed
@@ -77,7 +77,8 @@ okd-openshift-ai-inference). The GPU charts add only Subscription and
 OperatorGroup into namespaces; ClusterPolicy is cluster-scoped. Job is
 a workload kind, so a Job synced into any destination runs code as any
 ServiceAccount there, including the privileged nvidia-gpu-operator
-namespace. Accepted, because the project only accepts this repository.
+namespace. The project accepts only this repository, so only a change
+in Git can do that.
 
 Flags in `okd/_start/values.yaml`:
 
@@ -92,7 +93,7 @@ Flags in `okd/_start/values.yaml`:
 | Setting                       | Value                             | What and why                                                                                                                                                                                                  |
 | ----------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Subscription name             | rhods-operator                    | The OLM package. Source redhat-operators.                                                                                                                                                                     |
-| channel                       | eus-3.5                           | 3.x EUS line, full support to 2027-03-29, supports OCP 4.22 (#115, #119). Exists in the cluster catalog (rhods-operator.3.5.4).                                                                               |
+| channel                       | eus-3.5                           | 3.x EUS line, full support to 2027-03-29, supports OCP 4.22. Exists in the cluster catalog (rhods-operator.3.5.4).                                                                                            |
 | installPlanApproval           | Automatic                         | Operator updates install without approval.                                                                                                                                                                    |
 | startingCSV                   | not set                           | See below.                                                                                                                                                                                                    |
 | config.env DISABLE_DSC_CONFIG | "true"                            | The operator ships "false" and creates its own default-dsci with monitoring Managed. Any value except "false" stops that, so Git owns DSCI. Code: pkg/operatorconfig/operator-config.go in the operator repo. |
@@ -145,8 +146,8 @@ Sources: the operator's
 `api/dscinitialization/v2/dscinitialization_types.rhoai.go` and the
 chart's `templates/` DSCI.
 
-trustedCABundle Removed means a later custom or proxy CA needs this
-setting revisited. Do not disable TLS verification as a workaround.
+With trustedCABundle Removed, the operator distributes no custom or
+proxy CA. Do not disable TLS verification to work around a missing CA.
 
 DataScienceCluster default-dsc (datasciencecluster.opendatahub.io/v2):
 
@@ -204,14 +205,14 @@ exists before the operator reconciles DSCInitialization on first
 install. The operator still creates an empty `rhods-admins` Group; it
 is unbound once Git owns Auth.
 
-Auth deletion risk: if Auth is deleted (by hand, or with the
-Application), the operator's DSCI controller watches Auth
+If Auth is deleted, the operator's DSCI controller watches Auth
 (`watchAuthResource`) and `CreateAuth` recreates its default
 (`adminGroups: [rhods-admins]`,
-`allowedGroups: [system:authenticated]`). That opens the dashboard to
-every logged-in user until Git's Auth is applied again, which never
-happens once the Application is gone. No `Prune=false` or
-`Delete=false` is set.
+`allowedGroups: [system:authenticated]`), which lets every logged-in
+user into the dashboard until Argo CD applies Git's Auth again. Auth
+has no `Prune=false` or `Delete=false`, so deleting the
+`okd-openshift-ai-config` Application deletes Auth and leaves the
+operator's default in place.
 Sources: the operator's `api/services/v1alpha1/auth_types.go` and
 `internal/controller/dscinitialization/` (`auth.go`,
 `dscinitialization_controller.go`).
@@ -238,8 +239,8 @@ operator `api/` types, both at rhoai-3.5 (links above).
 - The operator owns `redhat-ods-applications` and resets its Pod
   Security enforce label to `baseline` on every reconcile. Git does not
   manage that namespace, so do not fight it.
-- Shipped oauthProxy defaults (not chosen here, since `oauthProxy` is
-  omitted): requests 100m CPU and 64Mi, limits 200m and 128Mi.
+- `oauthProxy` is omitted, so the shipped defaults apply: requests
+  100m CPU and 64Mi, limits 200m and 128Mi.
 - Argo CD permissions: the ClusterRole
   `okd/openshift-gitops/clusterrole-openshift-gitops-openshift-gitops-argocd-application-controller.yaml`
   (rule "OpenShift AI") lists extra groups beyond the OpenShift GitOps

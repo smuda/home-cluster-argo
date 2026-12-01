@@ -1,4 +1,4 @@
-{{ if and .Values.openshiftAiNvidiaGpuOperator.use .Values.openshiftAiNvidiaGpuOperator.config.use }}
+{{ if .Values.openshiftAiNvidiaGpuOperator.use }}
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

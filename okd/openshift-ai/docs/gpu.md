@@ -17,8 +17,8 @@ OCP only (`openshiftAiNvidiaGpuOperator.use: true` in
 Both use project `openshift-ai` and namespace `nvidia-gpu-operator`.
 The `-config` Application sets `CreateNamespace=false` (the operator
 Application owns the namespace), has the same retry as the other
-`-config` Applications (10 times, 30s doubling to 5m) and `config.use`
-(default true) turns it off separately. Wave 11 is after the NFD CR
+`-config` Applications (10 times, 30s doubling to 5m). It follows the
+parent `use`, like `keda-config`. Wave 11 is after the NFD CR
 (wave 10): the ClusterPolicy reports `NFDLabelsMissing` until NFD has
 labelled a node.
 
@@ -29,7 +29,6 @@ Flags in `okd/_start/values.yaml` (`openshiftAiNvidiaGpuOperator`):
 | use              | false (true on OCP) | Installs the operator. Off in base so only OCP gets it.                                                                 |
 | namespace        | nvidia-gpu-operator | The operator's suggested namespace (CSV annotation).                                                                    |
 | podSecurityLevel | privileged          | Operand DaemonSets run privileged containers with hostPath volumes, some hostPID, which restricted and baseline forbid. |
-| config.use       | true                | Turns the -config Application off alone. Gated on use too.                                                              |
 
 Keep admin on the `nvidia-gpu-operator` namespace to cluster admins and
 run nothing else there: it is at the privileged Pod Security level (the

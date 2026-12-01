@@ -1,4 +1,4 @@
-{{ if and .Values.openshiftAi.use .Values.openshiftAi.config.use }}
+{{ if .Values.openshiftAi.use }}
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

@@ -1,4 +1,4 @@
-{{ if and .Values.openshiftAiNodeFeatureDiscovery.use .Values.openshiftAiNodeFeatureDiscovery.config.use }}
+{{ if .Values.openshiftAiNodeFeatureDiscovery.use }}
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

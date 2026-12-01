@@ -47,8 +47,6 @@ openshiftAi:
   use: false
   namespace: redhat-ods-operator
   podSecurityLevel: restricted
-  config:
-    use: true
 openshiftAiNodeFeatureDiscovery:
   use: false
   namespace: openshift-nfd
@@ -59,8 +57,6 @@ openshiftAiNodeFeatureDiscovery:
   # required off on openshift-nfd, where OLM sets it "true" and would
   # rewrite these levels.
   podSecurityLevel: privileged
-  config:
-    use: true
 openshiftAiInference:
   # OCP only (values-ocp.yaml turns it on). Granite on CPU behind an
   # authenticated Route: okd/openshift-ai/docs/inference.md.
@@ -78,8 +74,6 @@ openshiftAiNvidiaGpuOperator:
   # scc.podSecurityLabelSync "false" so OpenShift does not rewrite these
   # levels. No operand runs until a GPU node exists.
   podSecurityLevel: privileged
-  config:
-    use: true
 openshiftGitOpsOperator:
   use: true
 openshiftLogging:

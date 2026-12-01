@@ -82,12 +82,11 @@ namespace. Accepted, because the project only accepts this repository.
 
 Flags in `okd/_start/values.yaml`:
 
-| Key                          | Value               | What and why                                               |
-| ---------------------------- | ------------------- | ---------------------------------------------------------- |
-| openshiftAi.use              | false (true on OCP) | Installs the operator. Off in base so only OCP gets it.    |
-| openshiftAi.namespace        | redhat-ods-operator | The operator's suggested namespace (CSV annotation).       |
-| openshiftAi.podSecurityLevel | restricted          | Operator pods meet restricted; least privilege.            |
-| openshiftAi.config.use       | true                | Turns the -config Application off alone. Gated on use too. |
+| Key                          | Value               | What and why                                            |
+| ---------------------------- | ------------------- | ------------------------------------------------------- |
+| openshiftAi.use              | false (true on OCP) | Installs the operator. Off in base so only OCP gets it. |
+| openshiftAi.namespace        | redhat-ods-operator | The operator's suggested namespace (CSV annotation).    |
+| openshiftAi.podSecurityLevel | restricted          | Operator pods meet restricted; least privilege.         |
 
 ## Operator (okd/openshift-ai)
 
@@ -214,13 +213,12 @@ install. The operator still creates an empty `rhods-admins` Group; it
 is unbound once Git owns Auth.
 
 Auth deletion risk: if Auth is deleted (the guard renders false and
-Argo CD prunes it, `openshiftAi.config.use` is set to false, or the
-Application is deleted), the operator's DSCI controller watches Auth
-(`watchAuthResource`) and `CreateAuth` recreates its default
-(`adminGroups: [rhods-admins]`,
+Argo CD prunes it, or the Application is deleted), the operator's DSCI
+controller watches Auth (`watchAuthResource`) and `CreateAuth`
+recreates its default (`adminGroups: [rhods-admins]`,
 `allowedGroups: [system:authenticated]`).
 That opens the dashboard to every logged-in user until Git's Auth is
-applied again, which is permanent in the last two cases. The maintainer
+applied again, which is permanent in the last case. The maintainer
 accepted this risk (#134); no `Prune=false` or `Delete=false` is set.
 Sources: the operator's `api/services/v1alpha1/auth_types.go` and
 `internal/controller/dscinitialization/` (`auth.go`,

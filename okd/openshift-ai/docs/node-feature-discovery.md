@@ -16,8 +16,8 @@ before the GPU Operator. It is enabled on OCP only
 
 Both use project `openshift-ai` and namespace `openshift-nfd`. The
 `-config` Application sets `CreateNamespace=false` (the operator
-Application owns the namespace) and `config.use` (default true) turns
-it off separately.
+Application owns the namespace). It follows the parent `use`, like
+`keda-config`.
 
 Flags in `okd/_start/values.yaml` (`openshiftAiNodeFeatureDiscovery`):
 
@@ -26,7 +26,6 @@ Flags in `okd/_start/values.yaml` (`openshiftAiNodeFeatureDiscovery`):
 | use              | false (true on OCP) | Installs the operator. Off in base so only OCP gets it.                                 |
 | namespace        | openshift-nfd       | The operator's suggested namespace (CSV annotation).                                    |
 | podSecurityLevel | privileged          | nfd-worker uses hostPath volumes and hostNetwork, which restricted and baseline forbid. |
-| config.use       | true                | Turns the -config Application off alone. Gated on use too.                              |
 
 Accepted risk: the `okd` AppProject (any repo, every cluster-scoped
 kind, destinations `okd-*` and `openshift-*`) can also deploy into

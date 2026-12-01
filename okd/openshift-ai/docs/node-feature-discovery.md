@@ -26,12 +26,6 @@ Flags in `okd/_start/values.yaml` (`openshiftAiNodeFeatureDiscovery`):
 | namespace        | openshift-nfd       | The operator's suggested namespace (CSV annotation).                                    |
 | podSecurityLevel | privileged          | nfd-worker uses hostPath volumes and hostNetwork, which restricted and baseline forbid. |
 
-Accepted risk: the `okd` AppProject (any repo, every cluster-scoped
-kind, destinations `okd-*` and `openshift-*`) can also deploy into
-`openshift-nfd`, bypassing the allowlists of the `openshift-ai`
-project. This is accepted because the `okd` project already allows
-every cluster-scoped kind.
-
 ## Settings
 
 - Subscription `nfd`, channel `stable`, source `redhat-operators`:

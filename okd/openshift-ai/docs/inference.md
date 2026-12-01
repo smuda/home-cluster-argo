@@ -235,14 +235,6 @@ deleted. To turn the check off, set `smokeCheck.enabled: false`.
 Ingress on 8443 is open to any source, so the NetworkPolicy needs no
 change for the Job.
 
-## Accepted risk: the okd AppProject
-
-The `okd` AppProject (any repo, every cluster-scoped kind, destinations
-`okd-*` and `openshift-*`) can also deploy into
-`okd-openshift-ai-inference`, which bypasses the allowlists of the
-`openshift-ai` project. This is accepted because the `okd` project
-already allows every cluster-scoped kind.
-
 ## Accepted risk: predictor on control-plane nodes
 
 Maintainer decisions: "Allow to run on masters and drop to 4 cpu" and

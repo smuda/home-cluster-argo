@@ -1,15 +1,16 @@
-{{- if and .Values.runtimes.vllmCpuX86.use (.Capabilities.APIVersions.Has "serving.kserve.io/v1alpha1/ServingRuntime") }}
-# Copy of objects[0] of vllm-cpu-x86-template.yaml, odh-model-controller
+{{- if and .Values.cuda.use (.Capabilities.APIVersions.Has "serving.kserve.io/v1alpha1/ServingRuntime") }}
+# Copy of objects[0] of vllm-cuda-template.yaml, odh-model-controller
 # rhoai-3.5. Only image and imagePullPolicy differ.
 apiVersion: serving.kserve.io/v1alpha1
 kind: ServingRuntime
 metadata:
-  name: vllm-cpu-x86-runtime
+  name: vllm-cuda-runtime
   annotations:
-    openshift.io/display-name: vLLM CPU (x86) ServingRuntime for KServe
+    openshift.io/display-name: vLLM NVIDIA GPU ServingRuntime for KServe
+    opendatahub.io/recommended-accelerators: '["nvidia.com/gpu"]'
     opendatahub.io/runtime-version: 'v0.24.0'
   labels:
-    opendatahub.io/dashboard: 'true'
+    opendatahub.io/dashboard: "true"
 spec:
   annotations:
     opendatahub.io/kserve-runtime: 'vllm'
@@ -21,16 +22,16 @@ spec:
       name: vLLM
   containers:
     - name: kserve-container
-      image: {{ .Values.runtimes.vllmCpuX86.image }}
+      image: {{ .Values.cuda.runtime.image }}
       imagePullPolicy: Always
       command:
         - python
         - -m
         - vllm.entrypoints.openai.api_server
       args:
-        - '--port=8080'
-        - '--model=/mnt/models'
-        - '--served-model-name={{ "{{.Name}}" }}'
+        - "--port=8080"
+        - "--model=/mnt/models"
+        - "--served-model-name={{ "{{.Name}}" }}"
       env:
         - name: HF_HOME
           value: /tmp/hf_home

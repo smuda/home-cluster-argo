@@ -18,9 +18,8 @@ Both use project `openshift-ai` and namespace `nvidia-gpu-operator`.
 The `-config` Application sets `CreateNamespace=false` (the operator
 Application owns the namespace), has the same retry as the other
 `-config` Applications (10 times, 30s doubling to 5m). It follows the
-parent `use`. Wave 11 is after the NFD CR
-(wave 10): the ClusterPolicy reports `NFDLabelsMissing` until NFD has
-labelled a node.
+parent `use`. Wave 11 is after the NFD CR (wave 10): the ClusterPolicy
+reports `NFDLabelsMissing` until NFD has labelled a node.
 
 Flags in `okd/_start/values.yaml` (`openshiftAiNvidiaGpuOperator`):
 
@@ -34,6 +33,10 @@ Keep admin on the `nvidia-gpu-operator` namespace to cluster admins and
 run nothing else there: it is at the privileged Pod Security level (the
 SCCs still gate which pods may use it).
 
+A GPU model is served by the `cuda` block of
+`okd/openshift-ai-inference`; see [inference.md](inference.md) under
+"Model types".
+
 ## Idle cost and status
 
 - Cost: the operator Deployment (not privileged) plus the
@@ -45,7 +48,7 @@ SCCs still gate which pods may use it).
   Argo CD shows `okd-openshift-ai-nvidia-gpu-operator-config` Healthy.
   Before NFD has labelled any node it is `ready` with
   `NFDLabelsMissing` (Progressing, requeue 45s).
-- Unused until the card arrives: the driver (built in-cluster by the
+- Unused while no GPU node exists: the driver (built in-cluster by the
   Driver Toolkit), container toolkit, device plugin, DCGM exporter,
   GPU feature discovery, MIG manager and the validators. The
   ServiceMonitor for the DCGM exporter exists but has no target.
@@ -105,7 +108,7 @@ Progressing. The Error check runs first, so it also fires when
 `state` is unset.
 A condition only counts toward Healthy when its `status` is `True`: a
 `Ready` condition with status `False` and a matching reason stays
-Progressing. Each row was tried with `argocd admin settings
+Progressing. Check a row with `argocd admin settings
 resource-overrides health`.
 
 ## RTX 4090

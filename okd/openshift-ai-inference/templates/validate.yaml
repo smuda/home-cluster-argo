@@ -1,0 +1,24 @@
+{{- if .Values.cpu.use }}
+{{- required "cpu.name is required when cpu.use is true" .Values.cpu.name | trunc 0 }}
+{{- end }}
+{{- if .Values.cuda.use }}
+{{- required "cuda.name is required when cuda.use is true" .Values.cuda.name | trunc 0 }}
+{{- required "cuda.model.storageUri is required when cuda.use is true" .Values.cuda.model.storageUri | trunc 0 }}
+{{- end }}
+{{- if and .Values.cpu.use .Values.cuda.use (eq .Values.cpu.name .Values.cuda.name) }}
+{{- fail "cpu.name and cuda.name must differ when both cpu.use and cuda.use are true" }}
+{{- end }}
+{{- range $type := list "cpu" "cuda" }}
+{{- $m := index $.Values $type }}
+{{- if $m.use }}
+{{- if not (and (regexMatch "^[a-z]([-a-z0-9]*[a-z0-9])?$" $m.name) (le (len $m.name) 53)) }}
+{{- fail (printf "%s.name must be a DNS-1035 label of at most 53 characters" $type) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and .Values.cuda.use (not (contains "@sha256:" .Values.cuda.model.storageUri)) }}
+{{- fail "cuda.model.storageUri must be pinned by digest (@sha256:...)" }}
+{{- end }}
+{{- if and .Values.smokeCheck.enabled (or .Values.cpu.use .Values.cuda.use) (not (.Files.Get "scripts/smoke-check.sh")) }}
+{{- fail "scripts/smoke-check.sh is missing or empty; smokeCheck needs it" }}
+{{- end }}

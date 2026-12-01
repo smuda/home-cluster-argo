@@ -13,47 +13,87 @@ Ecosystem Catalog.
 
 ## Application and namespace
 
-| Setting                   | Value                                 | What and why                                                                                                            |
-| ------------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| openshiftAiInference.use  | false (true on OCP)                   | `okd/_start/values.yaml`; `values-ocp.yaml` turns it on. OKD has no Red Hat catalog and hcp has no entry on purpose.    |
-| Application wave          | 20                                    | After the operator (0) and the platform CRs (10), so the KServe CRDs exist.                                             |
-| retry                     | 10 times, 30s doubling to 5m          | Same as `okd-openshift-ai-config`. Covers a KServe webhook that is not serving yet.                                     |
-| namespace                 | okd-openshift-ai-inference            | Matches the `openshift-ai` AppProject destination (exact name).                                                         |
-| Pod Security              | restricted on enforce, audit and warn | Least privilege; the predictor and modelcar containers are expected to pass it (checked on the cluster, not by render). |
-| scc.podSecurityLabelSync  | "false"                               | Keeps the labels above authoritative.                                                                                   |
-| opendatahub.io/dashboard  | "true"                                | Shows the namespace in the OpenShift AI dashboard.                                                                      |
-| modelmesh-enabled         | "false"                               | RawDeployment only, no ModelMesh.                                                                                       |
-| openshift.io/display-name | OpenShift AI inference                | Annotation, name in the dashboard.                                                                                      |
-| control-plane label       | never set                             | The KServe pod webhook skips namespaces that carry it, so the predictor pod would not be mutated (modelcar, storage).   |
+| Setting                   | Value                                 | What and why                                                                                                                |
+| ------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| openshiftAiInference.use  | false (true on OCP)                   | `okd/_start/values.yaml`; `values-ocp.yaml` turns it on. OKD has no Red Hat catalog; `values-hcp.yaml` does not turn it on. |
+| Application wave          | 20                                    | After the operator (0) and the platform CRs (10), so the KServe CRDs exist.                                                 |
+| retry                     | 10 times, 30s doubling to 5m          | Same as `okd-openshift-ai-config`. Covers a KServe webhook that is not serving yet.                                         |
+| namespace                 | okd-openshift-ai-inference            | Matches the `openshift-ai` AppProject destination (exact name).                                                             |
+| Pod Security              | restricted on enforce, audit and warn | Least privilege; the predictor and modelcar containers pass it.                                                             |
+| scc.podSecurityLabelSync  | "false"                               | Keeps the labels above authoritative.                                                                                       |
+| opendatahub.io/dashboard  | "true"                                | Shows the namespace in the OpenShift AI dashboard.                                                                          |
+| modelmesh-enabled         | "false"                               | RawDeployment only, no ModelMesh.                                                                                           |
+| openshift.io/display-name | OpenShift AI inference                | Annotation, name in the dashboard.                                                                                          |
+| control-plane label       | never set                             | The KServe pod webhook skips namespaces that carry it, so the predictor pod would not be mutated (modelcar, storage).       |
 
 The labels and annotation come from `managedNamespaceMetadata`, which
 the Application template emits only when
 `argo.common.enableLabelManagement` is true (it is in the base
 values), as for `okd-openshift-ai`.
 
-AppProject `openshift-ai` gains the destination
+AppProject `openshift-ai` lists the destination
 `okd-openshift-ai-inference` and these namespaced kinds:
 ServingRuntime and InferenceService (serving.kserve.io), ServiceAccount,
 Role and RoleBinding (rbac.authorization.k8s.io), NetworkPolicy
 (networking.k8s.io) and Job (batch, the smoke check). The Argo CD
-application controller gets the group `serving.kserve.io` in
+application controller has the group `serving.kserve.io` in
 `okd/openshift-gitops/clusterrole-openshift-gitops-openshift-gitops-argocd-application-controller.yaml`
-(its own OpenShift AI rule, not the third party list). Read-only check
-on the cluster before the change: `oc auth can-i patch` for
-`inferenceservices.serving.kserve.io` and
-`servingruntimes.serving.kserve.io` answered no; ServiceAccount, Role,
-RoleBinding and NetworkPolicy answered yes. The grant is needed so the
-controller can patch the InferenceService and the ServingRuntimes. A
-second reason is the RBAC escalation check: the Role grants `get` on
-the InferenceService, and the controller can only create that Role if
-it holds `get` on it too.
+(its own OpenShift AI rule, not the third party list), so the
+controller can manage the InferenceService and the ServingRuntimes.
+ServiceAccount, NetworkPolicy and Job come from the same file's
+"Kubernetes resources" rule, Role and RoleBinding from the OpenShift
+GitOps defaults. The controller also needs `get` on the
+InferenceService because of the RBAC escalation check: the Role grants
+that `get`, and the controller can only create a Role whose
+permissions it holds.
+
+## Model types
+
+The chart serves one model per type. `values.yaml` has one block per
+type, `cpu` and `cuda`, and the templates for the type-specific
+objects live in `templates/cpu/` and `templates/cuda/`. A type renders
+only when its `use` is true: `cpu.use` is true, `cuda.use` is false.
+`routeTimeout` and `smokeCheck` are shared by both types.
+
+| Object                | Template                                 | Name                                      |
+| --------------------- | ---------------------------------------- | ----------------------------------------- |
+| ServingRuntime (cpu)  | `templates/cpu/servingruntime.yaml`      | `vllm-cpu-x86-runtime`                    |
+| ServingRuntime (cuda) | `templates/cuda/servingruntime.yaml`     | `vllm-cuda-runtime`                       |
+| InferenceService      | `templates/<type>/inferenceservice.yaml` | `<type>.name`                             |
+| ServiceAccounts       | `templates/serviceaccount.yaml`          | `<name>-predictor`, `<name>-client`       |
+| Role and RoleBinding  | `templates/role.yaml`                    | `<name>-client`                           |
+| NetworkPolicy (cpu)   | `templates/networkpolicy.yaml`           | `<release>-predictor-ingress`             |
+| NetworkPolicy (cuda)  | `templates/networkpolicy.yaml`           | `<release>-<cuda.name>-predictor-ingress` |
+| Job                   | `templates/smoke-check-job.yaml`         | `<name>-smoke-check`                      |
+
+The cpu NetworkPolicy name must not change: Argo CD prunes before it
+creates, so a new name would delete the live policy first and leave
+vLLM on 8080 open. The cuda policy carries the model name so both can
+exist in one release.
+
+`templates/validate.yaml` fails the render, naming the key, when:
+
+- an enabled type has no `name`, or a name that is not a DNS-1035
+  label of at most 53 characters;
+- both types are enabled with the same name;
+- `cuda.use` is true and `cuda.model.storageUri` is empty or not
+  pinned by digest (`@sha256:`);
+- the smoke check is enabled and `scripts/smoke-check.sh` is missing
+  or empty.
+
+To serve a CUDA model, set `cuda.use: true`, `cuda.name` (the served
+model name), `cuda.model.storageUri` (pinned by digest) and, if
+needed, `cuda.model.resources` (default one `nvidia.com/gpu`),
+`cuda.model.tolerations` and `cuda.model.affinity`. The cuda
+InferenceService passes no `--max-model-len` or `--dtype` and sets no
+`VLLM_CPU_KVCACHE_SPACE`; it keeps `VLLM_NO_USAGE_STATS` and
+`DO_NOT_TRACK`. The GPU platform is in [gpu.md](gpu.md).
 
 ## ServingRuntimes
 
-`vllm-cpu-x86-runtime` and `vllm-cuda-runtime`, each behind its own
-`runtimes.<name>.use` flag (both true). Nothing selects the CUDA
-runtime; it only makes the GPU runtime available in the dashboard for
-a later GPU change.
+`vllm-cpu-x86-runtime` renders with `cpu.use` and `vllm-cuda-runtime`
+with `cuda.use`. `cuda.use` is false, so `vllm-cuda-runtime` is not
+rendered. The images are `cpu.runtime.image` and `cuda.runtime.image`.
 
 Source: `config/runtimes/vllm/vllm-cpu-x86-template.yaml` and
 `vllm-cuda-template.yaml` in odh-model-controller at rhoai-3.5. They
@@ -71,8 +111,12 @@ Differences from the templates, and nothing else:
 
 The template image is a kustomize variable the operator fills from its
 CSV at install, so the real image is not in git. The chart names the
-GA `rhaii` repositories with stream tag `3.5` (catalog). Whether the
-3.5 CSV maps to the same repositories was not verified.
+GA `rhaii` repositories with stream tag `3.5` (catalog). The installed
+`rhods-operator.3.5.4` CSV maps the CUDA template to
+`registry.redhat.io/rhaii/vllm-cuda-rhel9` (by digest), the same
+repository, but the CPU template to
+`registry.redhat.io/rhoai/odh-vllm-cpu-rhel9` (by digest), a different
+one from the chart's.
 
 `--served-model-name={{.Name}}` is KServe's runtime-arg substitution,
 not Helm. The chart escapes it (`{{ "{{.Name}}" }}`) so the rendered
@@ -82,7 +126,7 @@ name.
 Tech Preview: the odh-model-controller Template calls the x86 CPU
 runtime "Tech Preview" in its display name, and the support matrix
 lists a vLLM CPU runtime only for ARM, IBM Power and IBM Z. Plan for no
-production support. The Red Hat docs wording itself was not readable.
+production support.
 
 Pinned model versus floating runtime: the model is pinned by digest, the
 runtime by the tag `3.5`, with `imagePullPolicy: Always`. A pod restart
@@ -91,36 +135,38 @@ the runtime by digest if that matters.
 
 ## InferenceService
 
-`granite-3-2-2b-instruct` (value `name`). It is also the served model
-name, because KServe substitutes it into `--served-model-name`. It must
-be at most 53 characters because of the `-predictor` suffix.
+`granite-3-2-2b-instruct` (value `cpu.name`). It is also the served
+model name, because KServe substitutes it into `--served-model-name`.
+It must be at most 53 characters because of the `-predictor` suffix.
+The table describes the cpu InferenceService; its values are under
+`cpu.model`.
 
-| Setting                                        | Value                                                                                              | What and why                                                                                                                                                                                                                                                               |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API guard                                      | `serving.kserve.io/v1beta1/InferenceService`                                                       | Does not render until Argo CD sees the CRD. Prune cost as for the platform CRs in the README.                                                                                                                                                                              |
-| deploymentMode annotation                      | Standard                                                                                           | RawDeployment (`RawDeployment` is a deprecated alias in 3.5). No Knative, no ModelMesh. Source: kserve `constants.go`.                                                                                                                                                     |
-| label networking.kserve.io/visibility          | exposed                                                                                            | Makes odh-model-controller create the Route. Source: model controller `constants.go`.                                                                                                                                                                                      |
-| annotation security.opendatahub.io/enable-auth | "true"                                                                                             | Swaps the Service port 8080 for 8443 (kube-rbac-proxy), makes the Route reencrypt and binds `system:auth-delegator`. Source: model controller.                                                                                                                             |
-| annotation haproxy.router.openshift.io/timeout | 5m                                                                                                 | Copied to the Route. CPU generation is slow; the 30s default would cut responses.                                                                                                                                                                                          |
-| predictor.serviceAccountName                   | granite-3-2-2b-instruct-predictor                                                                  | Avoids the auth-delegator binding on `default`. Nothing creates it, so the chart does (see below).                                                                                                                                                                         |
-| predictor.deploymentStrategy                   | Recreate                                                                                           | One pod at a time: a rolling surge would run two 15Gi copies at once, so avoid that and keep spare capacity. Cost: downtime on each rollout while the model loads.                                                                                                         |
-| modelFormat / runtime                          | vLLM / vllm-cpu-x86-runtime                                                                        | Matches `supportedModelFormats` of the runtime (no version).                                                                                                                                                                                                               |
-| storageUri                                     | `oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce...706117` | Modelcar image, tag `3.0` in the catalog, pinned by manifest list digest (all four architectures). Needs the cluster pull secret for registry.redhat.io.                                                                                                                   |
-| CPU request = limit                            | 4 on OCP (base 6)                                                                                  | vLLM threads follow the CPU limit; equal values give Guaranteed QoS. The base value is 6; `values-ocp.yaml` sets 4 because 6 fits no node (insufficient cpu). Expect slower generation than with 6.                                                                        |
-| memory request = limit                         | 15Gi                                                                                               | About 5 GiB of BF16 weights plus 4 GiB KV cache plus headroom. Measured 10949Mi (~91%) of a 12Gi limit on OCP on 2026-11-30, too close, so raised to 15Gi.                                                                                                                 |
-| `--max-model-len`                              | 8192                                                                                               | Bounds KV cache use; the model supports far more, which the 4 GiB cache could not hold.                                                                                                                                                                                    |
-| `--dtype`                                      | bfloat16                                                                                           | The checkpoint's native type.                                                                                                                                                                                                                                              |
-| `VLLM_CPU_KVCACHE_SPACE`                       | "4" (GiB)                                                                                          | KV cache size on CPU. A string, as env values must be.                                                                                                                                                                                                                     |
-| `VLLM_NO_USAGE_STATS`                          | "1"                                                                                                | Turns off vLLM usage reporting to https://stats.vllm.ai, which upstream sends at startup and every 10 minutes by default. No usage data leaves the cluster. Hardcoded in the template.                                                                                     |
-| `DO_NOT_TRACK`                                 | "1"                                                                                                | The generic opt-out vLLM also honours, set together with `VLLM_NO_USAGE_STATS` for the same reason: no usage data leaves the cluster. Hardcoded in the template.                                                                                                           |
-| `VLLM_CPU_OMP_THREADS_BIND`                    | unset (auto)                                                                                       | Lets vLLM pick; pinning needs knowledge of the node topology.                                                                                                                                                                                                              |
-| startupProbe                                   | HTTP /health 8080, every 10s, 90 failures, timeout 5s                                              | Up to 15 minutes to pull the image, load the model and warm up.                                                                                                                                                                                                            |
-| readinessProbe                                 | HTTP /health 8080, every 10s, timeout 5s                                                           | Takes the pod out of the Service when vLLM stops answering.                                                                                                                                                                                                                |
-| livenessProbe                                  | HTTP /health 8080, every 30s, 3 failures, timeout 5s                                               | Restarts a hung vLLM; slower than readiness to avoid restarts under load.                                                                                                                                                                                                  |
-| predictor.tolerations                          | OCP: `node-role.kubernetes.io/master` Exists NoSchedule; base: none                                | Allows the pod on control-plane nodes: worker1 has about no free CPU and worker2 about 5 CPU shared, while each master has about 9. Allows, does not force: see affinity. Set in `values-ocp.yaml`.                                                                        |
-| affinity                                       | OCP: preferred, weight 100, `node-role.kubernetes.io/master` DoesNotExist; base: none              | Workers first, masters as the fallback. Preferred, not required, so the pod still schedules when no worker fits. Set in `values-ocp.yaml`.                                                                                                                                 |
-| nodeSelector, PriorityClass                    | none                                                                                               | Runs on any node it tolerates; no GPU or labelled node needed. The pod keeps priority 0, so system-critical pods can preempt it.                                                                                                                                           |
-| SYS_NICE, unconfined seccomp                   | not added                                                                                          | Keeps `restricted`. vLLM logs `get_mempolicy` warnings; they are expected.                                                                                                                                                                                                 |
+| Setting                                        | Value                                                                                              | What and why                                                                                                                                                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API guard                                      | `serving.kserve.io/v1beta1/InferenceService`                                                       | Does not render until Argo CD sees the CRD.                                                                                                                                                   |
+| deploymentMode annotation                      | Standard                                                                                           | RawDeployment (`RawDeployment` is a deprecated alias in 3.5). No Knative, no ModelMesh. Source: kserve `constants.go`.                                                                        |
+| label networking.kserve.io/visibility          | exposed                                                                                            | Makes odh-model-controller create the Route. Source: model controller `constants.go`.                                                                                                         |
+| annotation security.opendatahub.io/enable-auth | "true"                                                                                             | Swaps the Service port 8080 for 8443 (kube-rbac-proxy), makes the Route reencrypt and binds `system:auth-delegator`. Source: model controller.                                                |
+| annotation haproxy.router.openshift.io/timeout | 5m                                                                                                 | Copied to the Route. CPU generation is slow; the 30s default would cut responses.                                                                                                             |
+| predictor.serviceAccountName                   | granite-3-2-2b-instruct-predictor                                                                  | Avoids the auth-delegator binding on `default`. Nothing creates it, so the chart does (see below).                                                                                            |
+| predictor.deploymentStrategy                   | Recreate                                                                                           | One pod at a time: a rolling surge would run two 15Gi copies at once, so avoid that and keep spare capacity. Cost: downtime on each rollout while the model loads.                            |
+| modelFormat / runtime                          | vLLM / vllm-cpu-x86-runtime                                                                        | Matches `supportedModelFormats` of the runtime (no version).                                                                                                                                  |
+| storageUri                                     | `oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce...706117` | Modelcar image, tag `3.0` in the catalog, pinned by manifest list digest (all four architectures). Needs the cluster pull secret for registry.redhat.io.                                      |
+| CPU request = limit                            | 4 on OCP (base 6)                                                                                  | vLLM threads follow the CPU limit; equal values give Guaranteed QoS. The base value is 6; `values-ocp.yaml` sets 4 because no OCP node has 6 CPUs free. Expect slower generation than with 6. |
+| memory request = limit                         | 15Gi                                                                                               | About 5 GiB of BF16 weights plus 4 GiB KV cache plus headroom. Measured on OCP on 2026-11-30: 10949Mi, which leaves about 4Gi spare.                                                          |
+| `--max-model-len`                              | 8192                                                                                               | Bounds KV cache use; the model supports far more, which the 4 GiB cache could not hold.                                                                                                       |
+| `--dtype`                                      | bfloat16                                                                                           | The checkpoint's native type.                                                                                                                                                                 |
+| `VLLM_CPU_KVCACHE_SPACE`                       | "4" (GiB)                                                                                          | KV cache size on CPU. A string, as env values must be.                                                                                                                                        |
+| `VLLM_NO_USAGE_STATS`                          | "1"                                                                                                | Turns off vLLM usage reporting to https://stats.vllm.ai, which upstream sends at startup and every 10 minutes by default. No usage data leaves the cluster. Hardcoded in the template.        |
+| `DO_NOT_TRACK`                                 | "1"                                                                                                | The generic opt-out vLLM also honours, set together with `VLLM_NO_USAGE_STATS` for the same reason: no usage data leaves the cluster. Hardcoded in the template.                              |
+| `VLLM_CPU_OMP_THREADS_BIND`                    | unset (auto)                                                                                       | Lets vLLM pick; pinning needs knowledge of the node topology.                                                                                                                                 |
+| startupProbe                                   | HTTP /health 8080, every 10s, 90 failures, timeout 5s                                              | Up to 15 minutes to pull the image, load the model and warm up.                                                                                                                               |
+| readinessProbe                                 | HTTP /health 8080, every 10s, timeout 5s                                                           | Takes the pod out of the Service when vLLM stops answering.                                                                                                                                   |
+| livenessProbe                                  | HTTP /health 8080, every 30s, 3 failures, timeout 5s                                               | Restarts a hung vLLM; slower than readiness to avoid restarts under load.                                                                                                                     |
+| predictor.tolerations                          | OCP: `node-role.kubernetes.io/master` Exists NoSchedule; base: none                                | Allows the pod on the control-plane nodes, which have the free CPU the workers lack. Allows, does not force: see affinity. Set in `values-ocp.yaml`.                                          |
+| affinity                                       | OCP: preferred, weight 100, `node-role.kubernetes.io/master` DoesNotExist; base: none              | Workers first, masters as the fallback. Preferred, not required, so the pod still schedules when no worker fits. Set in `values-ocp.yaml`.                                                    |
+| nodeSelector, PriorityClass                    | none                                                                                               | Runs on any node it tolerates; no GPU or labelled node needed. The pod keeps priority 0, so system-critical pods can preempt it.                                                              |
+| SYS_NICE, unconfined seccomp                   | not added                                                                                          | Keeps `restricted`. vLLM logs `get_mempolicy` warnings; they are expected.                                                                                                                    |
 
 Keep a single replica: do not raise `maxReplicas`, because more
 replicas would land on the control-plane nodes.
@@ -137,10 +183,7 @@ the catalog.
 
 Granite is "Validated on RHOAI 3.4.2" in the catalog
 (`validated_text: Validated on RHOAI: 3.4.2 / RHAIIS: 3.5.0`), not on
-3.5. Fallback if Granite fails to run on a node: the
-`rhai/modelcar-redhatai-tinyllama-1-1b-chat-v1-0` modelcar (catalog
-says validated on 3.5.1). Pin it by digest the same way, set
-`model.storageUri` and `name`, and lower the memory request.
+3.5.
 
 ## Access
 
@@ -170,15 +213,16 @@ oc adm policy who-can get inferenceservices.serving.kserve.io \
 
 ## NetworkPolicy
 
-`<release>-predictor-ingress` (on OCP
+`<release>-predictor-ingress` for the cpu model (on OCP
 `okd-openshift-ai-inference-predictor-ingress`, from the Application's
-`releaseName`) selects the predictor pods by
-`serving.kserve.io/inferenceservice: <isvc>` and allows ingress on TCP
-8443 from any source. No other pod network traffic reaches the pod, so
-vLLM on 8080 is not reachable from other pods. Host-network pods on the
-same node may still reach it, because NetworkPolicy does not reliably
-apply to them. Any source is deliberate: the router
-and in-cluster callers both arrive on 8443 and kube-rbac-proxy
+`releaseName`; the cuda model uses
+`<release>-<cuda.name>-predictor-ingress`) selects the predictor pods
+by `serving.kserve.io/inferenceservice: <isvc>` and allows ingress on
+TCP 8443 from any source. No other pod network traffic reaches the
+pod, so vLLM on 8080 is not reachable from other pods. Host-network
+pods on the same node may still reach it, because NetworkPolicy does
+not reliably apply to them. Any source is deliberate: the router and
+in-cluster callers both arrive on 8443 and kube-rbac-proxy
 authenticates them. This follows the ports-only rule of
 `cluster-addons/grafana-operator`, but without a default-deny policy,
 so only Ingress is restricted. Kubelet probes come from the node and
@@ -186,24 +230,31 @@ are normally not blocked.
 
 ## Smoke check
 
-A PostSync hook Job, `<isvc>-smoke-check`
+A PostSync hook Job per enabled type, `<isvc>-smoke-check`
 (`templates/smoke-check-job.yaml`), sends one real chat request as the
 client ServiceAccount through kube-rbac-proxy on 8443. A green
 `okd-openshift-ai-inference` therefore means the model answers, not
-only that the objects exist. Source: Argo CD resource hooks,
+only that the objects exist. The script is
+`scripts/smoke-check.sh`; the template passes it to `bash -c` with
+`.Files.Get`, as `okd/csr-auto-approver` does. It reads `MODEL` (the
+served model name) and `URL` (the full chat completions URL) from the
+environment and fails if either is unset. Check it with
+`shellcheck okd/openshift-ai-inference/scripts/smoke-check.sh`.
+Source: Argo CD resource hooks,
 https://argo-cd.readthedocs.io/en/stable/user-guide/resource_hooks/
 
 | Setting                   | Value                                                                                                   | What and why                                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Hook                      | PostSync Job                                                                                            | Runs after every sync, once the resources are applied.                                                                    |
-| Guard                     | `smokeCheck.enabled` and `serving.kserve.io/v1beta1/InferenceService`                                   | Same API guard as the InferenceService. `smokeCheck.enabled: false` renders no Job.                                       |
+| Guard                     | `smokeCheck.enabled`, the type's `use` and `serving.kserve.io/v1beta1/InferenceService`                 | Same API guard as the InferenceService. `smokeCheck.enabled: false` renders no Job.                                       |
+| Script                    | `scripts/smoke-check.sh`, env `MODEL` and `URL`                                                         | Kept as a file so `shellcheck` can check it.                                                                              |
 | Delete policy             | `BeforeHookCreation,HookSucceeded`                                                                      | The Job is deleted when it succeeds and replaced before the next run. A failed Job stays so its log can be read.          |
 | Image                     | `registry.access.redhat.com/ubi9/ubi`, tag `"9.9"`, `Always`                                            | Has bash, curl and python3. A `repository` and quoted `tag` map in the base values so Dependabot can read it.             |
 | ServiceAccount            | `<isvc>-client`, automounted token                                                                      | The caller identity kube-rbac-proxy is meant to accept; the check proves its Role binding works.                          |
 | CA                        | `service-ca.crt` from the token volume                                                                  | Verifies the predictor Service certificate. No `-k`.                                                                      |
-| URL                       | `https://<isvc>-predictor.<ns>.svc:8443/v1/chat/completions`                                            | The internal Service on the kube-rbac-proxy port, not the Route, so it checks the model and the proxy but not the router. |
+| URL                       | the `URL` env, `https://<isvc>-predictor.<ns>.svc:8443/v1/chat/completions`                             | The internal Service on the kube-rbac-proxy port, not the Route, so it checks the model and the proxy but not the router. |
 | Request                   | "Reply with the single word OK.", `max_tokens: 16`, `temperature: 0`                                    | Short and deterministic, so it is fast on CPU and the answer is stable.                                                   |
-| model                     | the `name` value                                                                                        | vLLM runs with `--served-model-name={{.Name}}`, so the model name is the InferenceService name.                           |
+| model                     | the `MODEL` env, the type's `name` value                                                                | vLLM runs with `--served-model-name={{.Name}}`, so the model name is the InferenceService name.                           |
 | Pass                      | HTTP 200 and `\bok\b` (case-insensitive) in `choices[0].message.content`                                | Proves a real completion, not just an open port.                                                                          |
 | On failure                | HTTP failures print the status and body; curl failures (timeout, TLS, refused) print the curl exit code | The Job log shows why.                                                                                                    |
 | curl --max-time           | 120                                                                                                     | CPU generation is slow; stops a hung request before the Job deadline.                                                     |
@@ -270,9 +321,9 @@ Mitigations in place:
   IgnoredDuringExecution and there is no descheduler, so a pod that
   landed on a master stays there until the next rollout or restart.
 
-Optional further mitigation, not applied: an egress NetworkPolicy that
-allows DNS and the API server (kube-rbac-proxy needs it for the
-TokenReview and SubjectAccessReview).
+There is no egress NetworkPolicy. One would have to allow DNS and the
+API server (kube-rbac-proxy needs it for the TokenReview and
+SubjectAccessReview).
 
 ## Calling the model
 

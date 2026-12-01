@@ -1,3 +1,9 @@
+{{- range $type := list "cpu" "cuda" }}
+{{- $m := index $.Values $type }}
+{{- if $m.use }}
+{{- if not (eq $type "cpu") }}
+---
+{{- end }}
 # Predictor pods accept ingress on the kube-rbac-proxy port only. Any
 # source is allowed (the Route's router and in-cluster callers); the
 # proxy authenticates. vLLM on 8080 is not reachable from other pods.
@@ -5,16 +11,22 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  {{- if eq $type "cpu" }}
   # Do not rename: Argo CD prunes before it creates, so a new name
   # would delete the live policy first and leave vLLM 8080 open.
-  name: {{ .Release.Name }}-predictor-ingress
+  name: {{ $.Release.Name }}-predictor-ingress
+  {{- else }}
+  name: {{ $.Release.Name }}-{{ $m.name }}-predictor-ingress
+  {{- end }}
 spec:
   podSelector:
     matchLabels:
-      serving.kserve.io/inferenceservice: {{ .Values.name }}
+      serving.kserve.io/inferenceservice: {{ $m.name }}
   policyTypes:
     - Ingress
   ingress:
     - ports:
         - port: 8443
           protocol: TCP
+{{- end }}
+{{- end }}

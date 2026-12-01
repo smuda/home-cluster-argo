@@ -1,8 +1,8 @@
-{{- if .Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService" }}
+{{- if and .Values.cuda.use (.Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService") }}
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: {{ .Values.name }}
+  name: {{ .Values.cuda.name }}
   labels:
     # odh-model-controller creates the Route for this value.
     networking.kserve.io/visibility: exposed
@@ -14,47 +14,42 @@ metadata:
 spec:
   predictor:
     # Nothing creates this ServiceAccount; see serviceaccount.yaml.
-    serviceAccountName: {{ .Values.name }}-predictor
+    serviceAccountName: {{ .Values.cuda.name }}-predictor
     deploymentStrategy:
       type: Recreate
-    {{- with .Values.model.tolerations }}
+    {{- with .Values.cuda.model.tolerations }}
     tolerations:
       {{- toYaml . | nindent 6 }}
     {{- end }}
-    {{- with .Values.model.affinity }}
+    {{- with .Values.cuda.model.affinity }}
     affinity:
       {{- toYaml . | nindent 6 }}
     {{- end }}
     model:
       modelFormat:
         name: vLLM
-      runtime: {{ .Values.model.runtime }}
-      storageUri: {{ .Values.model.storageUri }}
-      args:
-        - --max-model-len={{ .Values.model.maxModelLen }}
-        - --dtype={{ .Values.model.dtype }}
+      runtime: vllm-cuda-runtime
+      storageUri: {{ .Values.cuda.model.storageUri }}
       env:
-        - name: VLLM_CPU_KVCACHE_SPACE
-          value: {{ .Values.model.kvCacheSpace | quote }}
         - name: VLLM_NO_USAGE_STATS
           value: "1"
         - name: DO_NOT_TRACK
           value: "1"
       resources:
-        {{- .Values.model.resources | toYaml | nindent 8 }}
+        {{- .Values.cuda.model.resources | toYaml | nindent 8 }}
       startupProbe:
         httpGet:
           path: /health
           port: 8080
-        {{- .Values.model.startupProbe | toYaml | nindent 8 }}
+        {{- .Values.cuda.model.startupProbe | toYaml | nindent 8 }}
       readinessProbe:
         httpGet:
           path: /health
           port: 8080
-        {{- .Values.model.readinessProbe | toYaml | nindent 8 }}
+        {{- .Values.cuda.model.readinessProbe | toYaml | nindent 8 }}
       livenessProbe:
         httpGet:
           path: /health
           port: 8080
-        {{- .Values.model.livenessProbe | toYaml | nindent 8 }}
+        {{- .Values.cuda.model.livenessProbe | toYaml | nindent 8 }}
 {{- end }}

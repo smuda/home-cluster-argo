@@ -1,12 +1,18 @@
 {{- if and .Values.smokeCheck.enabled (.Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService") }}
+{{- range $type := list "cpu" "cuda" }}
+{{- $m := index $.Values $type }}
+{{- if $m.use }}
+{{- if not (eq $type "cpu") }}
+---
+{{- end }}
 # PostSync hook: one real chat request as the client ServiceAccount
 # through kube-rbac-proxy, so a green Application means the model
 # answers. A failed hook fails the sync and the Application retry
-# reruns it.
+# reruns it. The script is scripts/smoke-check.sh.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ .Values.name }}-smoke-check
+  name: {{ $m.name }}-smoke-check
   annotations:
     argocd.argoproj.io/hook: PostSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
@@ -16,7 +22,7 @@ spec:
   template:
     spec:
       restartPolicy: Never
-      serviceAccountName: {{ .Values.name }}-client
+      serviceAccountName: {{ $m.name }}-client
       automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
@@ -24,8 +30,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: smoke-check
-          image: {{ .Values.smokeCheck.image.repository }}:{{ .Values.smokeCheck.image.tag }}
-          imagePullPolicy: {{ .Values.smokeCheck.image.pullPolicy }}
+          image: {{ $.Values.smokeCheck.image.repository }}:{{ $.Values.smokeCheck.image.tag }}
+          imagePullPolicy: {{ $.Values.smokeCheck.image.pullPolicy }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -38,39 +44,16 @@ spec:
             limits:
               cpu: 100m
               memory: 64Mi
+          env:
+            - name: MODEL
+              value: {{ $m.name | quote }}
+            - name: URL
+              value: {{ printf "https://%s-predictor.%s.svc:8443/v1/chat/completions" $m.name $.Release.Namespace | quote }}
           command:
             - /bin/bash
             - -c
             - |
-              set -euo pipefail
-              SA=/var/run/secrets/kubernetes.io/serviceaccount
-              URL=https://{{ .Values.name }}-predictor.{{ .Release.Namespace }}.svc:8443/v1/chat/completions
-              BODY='{"model":"{{ .Values.name }}","messages":[{"role":"user","content":"Reply with the single word OK."}],"max_tokens":16,"temperature":0}'
-              rc=0
-              # The token goes in through a curl config on stdin, so it is
-              # never in any process argv (printf is a builtin).
-              TOKEN=$(cat "$SA/token")
-              CODE=$(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN" | \
-                curl -sS -K - --max-time 120 --cacert "$SA/service-ca.crt" \
-                -H 'Content-Type: application/json' \
-                -d "$BODY" -o /tmp/resp -w '%{http_code}' "$URL") || rc=$?
-              if [ "$rc" -ne 0 ]; then
-                echo "smoke check failed: curl exit code $rc"
-                exit "$rc"
-              fi
-              python3 -I -c '
-              import json, re, sys
-              code, path = sys.argv[1:3]
-              body = open(path).read()
-              try:
-                  content = json.loads(body)["choices"][0]["message"]["content"]
-              except Exception:
-                  content = None
-              if code == "200" and isinstance(content, str) and re.search(r"\bok\b", content, re.I):
-                  print("smoke check passed: " + content)
-                  sys.exit(0)
-              print("smoke check failed: HTTP " + code)
-              print(body)
-              sys.exit(1)
-              ' "$CODE" /tmp/resp
+              {{- $.Files.Get "scripts/smoke-check.sh" | trimSuffix "\n" | nindent 14 }}
+{{- end }}
+{{- end }}
 {{- end }}

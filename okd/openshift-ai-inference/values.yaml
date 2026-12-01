@@ -1,55 +1,82 @@
 # Every setting is documented in okd/openshift-ai/docs/inference.md.
 
-# InferenceService name. Also the served model name (KServe fills
-# --served-model-name with it) and the prefix of the predictor and
-# client ServiceAccounts. At most 53 characters (-predictor suffix).
-name: granite-3-2-2b-instruct
-
-# Runtimes are copies of the odh-model-controller rhoai-3.5 templates.
-# Only the image and imagePullPolicy differ. The images are floating
-# 3.5 tags, not digests.
-runtimes:
-  vllmCpuX86:
-    use: true
+# One block per model type. An enabled type renders its own
+# ServingRuntime, InferenceService, ServiceAccounts, Role,
+# RoleBinding, NetworkPolicy and smoke Job.
+cpu:
+  use: true
+  # InferenceService name. Also the served model name (KServe fills
+  # --served-model-name with it) and the prefix of the predictor and
+  # client ServiceAccounts. A DNS-1035 label of at most 53 characters
+  # (-predictor suffix); templates/validate.yaml enforces both.
+  name: granite-3-2-2b-instruct
+  runtime:
+    # The ServingRuntime is a copy of the odh-model-controller
+    # rhoai-3.5 template. Only the image and imagePullPolicy differ.
+    # The image is a floating 3.5 tag, not a digest.
     image: registry.redhat.io/rhaii/vllm-cpu-rhel9:3.5
-  vllmCuda:
-    use: true
-    image: registry.redhat.io/rhaii/vllm-cuda-rhel9:3.5
+  model:
+    # Tag 3.0 of rhai/modelcar-redhatai-granite-3-2-2b-instruct, pinned by
+    # manifest list digest. Red Hat Ecosystem Catalog.
+    storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
+    maxModelLen: 8192
+    dtype: bfloat16
+    # GiB, VLLM_CPU_KVCACHE_SPACE. Written as a string in the env.
+    kvCacheSpace: 4
+    # Request = limit keeps Guaranteed QoS. OCP overrides the CPU in
+    # values-ocp.yaml (see docs/inference.md). 15Gi leaves about 4Gi
+    # above the 10949Mi measured on OCP on 2026-11-30.
+    resources:
+      requests:
+        cpu: "6"
+        memory: 15Gi
+      limits:
+        cpu: "6"
+        memory: 15Gi
+    # Empty here. OCP overrides these in values-ocp.yaml.
+    tolerations: []
+    affinity: {}
+    startupProbe:
+      periodSeconds: 10
+      failureThreshold: 90
+      timeoutSeconds: 5
+    readinessProbe:
+      periodSeconds: 10
+      timeoutSeconds: 5
+    livenessProbe:
+      periodSeconds: 30
+      failureThreshold: 3
+      timeoutSeconds: 5
 
-model:
-  # Tag 3.0 of rhai/modelcar-redhatai-granite-3-2-2b-instruct, pinned by
-  # manifest list digest. Red Hat Ecosystem Catalog.
-  storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
-  runtime: vllm-cpu-x86-runtime
-  maxModelLen: 8192
-  dtype: bfloat16
-  # GiB, VLLM_CPU_KVCACHE_SPACE. Written as a string in the env.
-  kvCacheSpace: 4
-  # Request = limit keeps Guaranteed QoS. OCP
-  # overrides the CPU in values-ocp.yaml (see docs/inference.md).
-  # Memory is 15Gi because the predictor used ~10.7Gi of 12Gi (~91%)
-  # on OCP on 2026-11-30, too close to the limit.
-  resources:
-    requests:
-      cpu: "6"
-      memory: 15Gi
-    limits:
-      cpu: "6"
-      memory: 15Gi
-  # Empty here. OCP overrides these in values-ocp.yaml.
-  tolerations: []
-  affinity: {}
-  startupProbe:
-    periodSeconds: 10
-    failureThreshold: 90
-    timeoutSeconds: 5
-  readinessProbe:
-    periodSeconds: 10
-    timeoutSeconds: 5
-  livenessProbe:
-    periodSeconds: 30
-    failureThreshold: 3
-    timeoutSeconds: 5
+cuda:
+  use: false
+  # Set name and model.storageUri with use: true.
+  name: ""
+  runtime:
+    # The ServingRuntime is a copy of the odh-model-controller
+    # rhoai-3.5 template. Only the image and imagePullPolicy differ.
+    # The image is a floating 3.5 tag, not a digest.
+    image: registry.redhat.io/rhaii/vllm-cuda-rhel9:3.5
+  model:
+    # Must be pinned by digest (@sha256:); templates/validate.yaml
+    # enforces it.
+    storageUri: ""
+    resources:
+      limits:
+        nvidia.com/gpu: "1"
+    tolerations: []
+    affinity: {}
+    startupProbe:
+      periodSeconds: 10
+      failureThreshold: 90
+      timeoutSeconds: 5
+    readinessProbe:
+      periodSeconds: 10
+      timeoutSeconds: 5
+    livenessProbe:
+      periodSeconds: 30
+      failureThreshold: 3
+      timeoutSeconds: 5
 
 # Router timeout copied to the Route by odh-model-controller.
 routeTimeout: 5m

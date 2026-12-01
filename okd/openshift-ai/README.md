@@ -124,13 +124,6 @@ it renders, so the CRs appear once the operator has registered its
 CRDs. Locally `helm template` renders none; pass `--api-versions` to
 inspect them.
 
-Prune cost of the guard: if a CRD disappears (operator removed or
-upgraded badly), the CR stops rendering and Argo CD prunes it. For the
-DataScienceCluster that tears down the platform components. A transient
-API discovery failure on a repo-server render has the same effect.
-The same applies to Auth, with a security cost: see "Auth deletion
-risk" under the Auth table.
-
 Because of the guard, a CR whose CRD is missing does not render, so it
 cannot fail the sync. The Application still retries up to 10 times
 (30s, doubling, capped at 5m) to cover failures that do happen, for
@@ -211,14 +204,14 @@ exists before the operator reconciles DSCInitialization on first
 install. The operator still creates an empty `rhods-admins` Group; it
 is unbound once Git owns Auth.
 
-Auth deletion risk: if Auth is deleted (the guard renders false and
-Argo CD prunes it, or the Application is deleted), the operator's DSCI
-controller watches Auth (`watchAuthResource`) and `CreateAuth`
-recreates its default (`adminGroups: [rhods-admins]`,
-`allowedGroups: [system:authenticated]`).
-That opens the dashboard to every logged-in user until Git's Auth is
-applied again, which is permanent in the last case. The maintainer
-accepted this risk (#134); no `Prune=false` or `Delete=false` is set.
+Auth deletion risk: if Auth is deleted (by hand, or with the
+Application), the operator's DSCI controller watches Auth
+(`watchAuthResource`) and `CreateAuth` recreates its default
+(`adminGroups: [rhods-admins]`,
+`allowedGroups: [system:authenticated]`). That opens the dashboard to
+every logged-in user until Git's Auth is applied again, which never
+happens once the Application is gone. The maintainer accepted this
+risk (#134); no `Prune=false` or `Delete=false` is set.
 Sources: the operator's `api/services/v1alpha1/auth_types.go` and
 `internal/controller/dscinitialization/` (`auth.go`,
 `dscinitialization_controller.go`).

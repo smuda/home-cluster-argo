@@ -127,12 +127,16 @@ The strategy prints `Recreate`. A restart count above 0 on
 `kserve-container` means the probe window (90 failures at 10s) was
 too short or vLLM crashed: read `oc logs --previous`.
 
-### 5. Port 8080 is not reachable from another pod
+### 5. Port 8080 is not reachable from a pod in the model namespace
 
-The NetworkPolicy allows only 8443. Expected: a visible
-`curl: (28)` timeout message, and the predictor pod stays Ready. No
-output, or any other result, means the check failed; it does not mean
-the port is closed.
+The NetworkPolicy allows 8443 from any source and 8080 only from the
+monitoring namespaces. Expected, from a test pod in the model
+namespace: a visible `curl: (28)` timeout message, and the predictor
+pod stays Ready. No output, or any other result, means the check
+failed; it does not mean the port is closed.
+
+The monitoring namespaces are allowed on 8080 by design, so the check
+is not run from them.
 
 The namespace enforces restricted Pod Security, so the test pod needs
 a restricted securityContext. The override is self-contained (command,

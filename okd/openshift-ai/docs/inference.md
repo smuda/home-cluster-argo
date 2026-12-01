@@ -216,17 +216,39 @@ oc adm policy who-can get inferenceservices.serving.kserve.io \
 `<release>-predictor-ingress` for the cpu model (on OCP
 `okd-openshift-ai-inference-predictor-ingress`, from the Application's
 `releaseName`; the cuda model uses
-`<release>-<cuda.name>-predictor-ingress`) selects the predictor pods
-by `serving.kserve.io/inferenceservice: <isvc>` and allows ingress on
-TCP 8443 from any source. No other pod network traffic reaches the
-pod, so vLLM on 8080 is not reachable from other pods. Host-network
-pods on the same node may still reach it, because NetworkPolicy does
-not reliably apply to them. Any source is deliberate: the router and
-in-cluster callers both arrive on 8443 and kube-rbac-proxy
-authenticates them. This follows the ports-only rule of
-`cluster-addons/grafana-operator`, but without a default-deny policy,
-so only Ingress is restricted. Kubelet probes come from the node and
-are normally not blocked.
+`<release>-<cuda.name>-predictor-ingress`) selects the predictor pods by
+`serving.kserve.io/inferenceservice: <isvc>` and allows ingress on TCP
+8443 from any source, and a second rule that allows TCP 8080 only from
+namespaces labelled `network.openshift.io/policy-group: monitoring`.
+On OCP 4.22 those are `openshift-monitoring` and
+`openshift-user-workload-monitoring`; list them with
+`oc get ns -l network.openshift.io/policy-group=monitoring`. No other
+pod network traffic reaches the pod, so vLLM on 8080 is not reachable
+from pods outside the monitoring namespaces.
+Host-network pods on the same node may still reach it, because
+NetworkPolicy does not reliably apply to them. Any source on 8443 is
+deliberate: the router and in-cluster callers both arrive on 8443 and
+kube-rbac-proxy authenticates them.
+
+The 8080 rule exists for metrics. KServe creates the ServiceMonitor
+`<isvc>-metrics` in the model namespace; it scrapes the Service
+`<isvc>-metrics` on port 8080, path `/metrics`, over http, and
+user-workload monitoring runs the scrape. NetworkPolicy works per port,
+not per path, so pods in those namespaces can also reach the
+unauthenticated vLLM API on 8080 (the ServingRuntime starts vLLM without
+`--api-key`). Unlike `cluster-addons/grafana-operator`, which also
+renders a default-deny policy for Ingress and Egress, this chart has no
+default-deny: only Ingress is restricted, and predictor egress is open.
+Kubelet probes come from the node and are normally not blocked.
+
+### Metrics
+
+User-workload monitoring is on, and it scrapes vLLM through the
+ServiceMonitor `<isvc>-metrics` that KServe creates (label
+`monitoring.opendatahub.io/scrape: "true"`). The OpenShift AI
+dashboard reads model metrics from the cluster Thanos querier.
+DSCInitialization monitoring is Removed, so OpenShift AI's own
+observability stack is not deployed.
 
 ## Smoke check
 

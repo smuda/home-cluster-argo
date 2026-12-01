@@ -233,9 +233,12 @@ operator `api/` types, both at rhoai-3.5 (links above).
 
 - Dashboard: 2 pods, 250m CPU and 768Mi memory requested each. Six
   module pods add about 0.3 CPU and 768Mi.
-- Request and latency graphs are empty: monitoring is Removed and
-  there is no user-workload monitoring. CPU and memory graphs need
-  limits on the predictor.
+- Model metrics come from user-workload monitoring: it scrapes vLLM
+  through the ServiceMonitor `<isvc>-metrics` that KServe creates,
+  and the dashboard reads them from the cluster Thanos querier. The
+  DSCInitialization monitoring is Removed, so OpenShift AI's own
+  observability stack is not deployed. The predictor sets limits,
+  which the CPU and memory graphs need.
 - The operator owns `redhat-ods-applications` and resets its Pod
   Security enforce label to `baseline` on every reconcile. Git does not
   manage that namespace, so do not fight it.

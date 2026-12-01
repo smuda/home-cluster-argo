@@ -31,7 +31,7 @@ machineConfigs:
   podSecurityLevel: restricted
 opendatahubOperator:
   # Off on every type: the community ODH operator must not coexist with
-  # OpenShift AI on OCP. Removal order: docs/openshift.md.
+  # OpenShift AI on OCP.
   use: false
   namespace: openshift-open-data-hub-operators
   # ODH community operator v1.5.0 controller-manager does not set

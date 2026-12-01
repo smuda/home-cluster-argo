@@ -29,8 +29,7 @@ Only on OCP. `openshiftAi.use` is `false` in
 `okd/_start/values.yaml` and `true` only in
 `okd/_start/values-ocp.yaml`. OKD and hcp do not install it: OKD has no
 Red Hat catalog, and hcp has no entry on purpose (#118). Do not run it
-beside the community Open Data Hub operator; the removal order is in
-[docs/openshift.md](../../docs/openshift.md).
+beside the community Open Data Hub operator.
 
 Sources are Red Hat's own chart and the operator code at the rhoai-3.5
 branch, pinned to these commits. The tables below cite them as

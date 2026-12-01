@@ -18,7 +18,7 @@ Both use project `openshift-ai` and namespace `nvidia-gpu-operator`.
 The `-config` Application sets `CreateNamespace=false` (the operator
 Application owns the namespace), has the same retry as the other
 `-config` Applications (10 times, 30s doubling to 5m). It follows the
-parent `use`, like `keda-config`. Wave 11 is after the NFD CR
+parent `use`. Wave 11 is after the NFD CR
 (wave 10): the ClusterPolicy reports `NFDLabelsMissing` until NFD has
 labelled a node.
 

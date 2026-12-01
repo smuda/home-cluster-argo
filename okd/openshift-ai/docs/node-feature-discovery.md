@@ -16,8 +16,7 @@ before the GPU Operator. It is enabled on OCP only
 
 Both use project `openshift-ai` and namespace `openshift-nfd`. The
 `-config` Application sets `CreateNamespace=false` (the operator
-Application owns the namespace). It follows the parent `use`, like
-`keda-config`.
+Application owns the namespace). It follows the parent `use`.
 
 Flags in `okd/_start/values.yaml` (`openshiftAiNodeFeatureDiscovery`):
 
@@ -43,8 +42,8 @@ every cluster-scoped kind.
   other operators; no `startingCSV` is set so the channel head
   installs. Source: <https://docs.okd.io/4.22/hardware_enablement/psap-node-feature-discovery-operator.html>
 - OperatorGroup targets its own namespace: the NFD CSV supports only
-  OwnNamespace and SingleNamespace, so the AllNamespaces form used by
-  keda would fail. Source: <https://github.com/openshift/cluster-nfd-operator/tree/release-4.22>
+  OwnNamespace and SingleNamespace, so the AllNamespaces form would
+  fail. Source: <https://github.com/openshift/cluster-nfd-operator/tree/release-4.22>
 - Namespace labels (managedNamespaceMetadata, only when
   `argo.common.enableLabelManagement` is true; with it off none of
   these labels are set, the namespace is not privileged and the

@@ -5,8 +5,8 @@ metadata:
   namespace: "{{ .Release.Namespace }}"
 spec:
   # The NFD CSV supports only OwnNamespace and SingleNamespace install
-  # modes, so the group must target its own namespace (an empty spec,
-  # as keda uses, means AllNamespaces and the install fails).
+  # modes, so the group must target its own namespace (an empty spec
+  # means AllNamespaces and the install fails).
   targetNamespaces:
     - "{{ .Release.Namespace }}"
   upgradeStrategy: Default

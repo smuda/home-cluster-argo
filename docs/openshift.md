@@ -62,7 +62,7 @@ Argo CD project `openshift-ai`
 project allows only `openshift-*` and `okd-*` namespaces. The project
 is rendered when any OpenShift AI flag is on. The config Application is
 the first to set `syncPolicy.retry` (CRDs do not exist on a first
-sync) and follows the parent `use`, like `keda-config`.
+sync) and follows the parent `use`.
 Settings and reasons: `okd/openshift-ai/README.md`.
 
 ## SCC and Pod Security

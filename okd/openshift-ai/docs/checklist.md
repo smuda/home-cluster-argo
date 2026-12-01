@@ -273,7 +273,8 @@ pastes the RHOAI 3.5 docs "not protected" line into the note.
 ### 10. GPU config health
 
 Expected: the Application is Healthy and the ClusterPolicy is `ready`
-with reason `NoGPUNodes` (no GPU node exists). See [gpu.md](gpu.md).
+with reason `NoGPUNodes` when no node has an NVIDIA GPU. See
+[gpu.md](gpu.md).
 
 ```shell
 oc -n openshift-gitops get application \

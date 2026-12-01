@@ -1,8 +1,9 @@
-# NVIDIA GPU Operator (idle)
+# NVIDIA GPU Operator
 
-The NVIDIA GPU Operator and its ClusterPolicy are installed on OCP
-with no GPU present, so attaching a card later needs no new platform
-work. It needs NFD first (see
+The NVIDIA GPU Operator and its ClusterPolicy run on OCP. The operator
+creates its operand DaemonSets only once a node has an NVIDIA GPU, and
+their pods run only on such nodes. It finds them through NFD's PCI
+labels, so it needs NFD first (see
 [Node Feature Discovery](node-feature-discovery.md)). It is enabled on
 OCP only (`openshiftAiNvidiaGpuOperator.use: true` in
 `okd/_start/values-ocp.yaml`); OKD and hcp inherit `false`.
@@ -37,21 +38,26 @@ A GPU model is served by an instance under `cuda.instances` of
 `okd/openshift-ai-inference`; see [inference.md](inference.md) under
 "Instances".
 
-## Idle cost and status
+## Cost and status by node
 
-- Cost: the operator Deployment (not privileged) plus the
-  node-feature gating; no operand pod runs. The operator only creates
-  operand DaemonSets for nodes carrying the NVIDIA PCI label, so with
-  no GPU node there are none (source: `hasGPUNodes`,
-  `controllers/clusterpolicy_controller.go`).
-- Status: the ClusterPolicy is `ready` with reason `NoGPUNodes` and
-  Argo CD shows `okd-openshift-ai-nvidia-gpu-operator-config` Healthy.
-  Before NFD has labelled any node it is `ready` with
-  `NFDLabelsMissing` (Progressing, requeue 45s).
-- Unused while no GPU node exists: the driver (built in-cluster by the
-  Driver Toolkit), container toolkit, device plugin, DCGM exporter,
-  GPU feature discovery, MIG manager and the validators. The
-  ServiceMonitor for the DCGM exporter exists but has no target.
+- Always runs: the operator Deployment (not privileged).
+- Runs only on nodes with the NVIDIA PCI label: the driver (built
+  in-cluster by the Driver Toolkit), container toolkit, device plugin,
+  DCGM exporter, GPU feature discovery, MIG manager and the
+  validators. The operator creates these operand DaemonSets only when
+  such a node exists (source: `DaemonSet()` in
+  `controllers/object_controls.go`, which skips them while
+  `hasGPUNodes` is false; `hasGPUNodes` is set in
+  `controllers/state_manager.go`). The ServiceMonitor for
+  the DCGM exporter always exists and has a target only on those
+  nodes.
+- Status: with no labelled GPU node the ClusterPolicy is `ready` with
+  reason `NoGPUNodes`, and Argo CD shows
+  `okd-openshift-ai-nvidia-gpu-operator-config` Healthy. Before NFD
+  has labelled any node it is `ready` with `NFDLabelsMissing`
+  (Progressing, requeue 45s).
+- A GPU model runs only as an instance under `cuda.instances`; with no
+  cuda instance, no cuda ServingRuntime or InferenceService renders.
 
 ## Settings
 

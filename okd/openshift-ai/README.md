@@ -17,8 +17,8 @@ next to this README and are linked from the index below.
 - [Inference](docs/inference.md): Granite on CPU behind an
   authenticated Route (chart `okd/openshift-ai-inference`). A smoke
   check runs on every sync of the inference Application.
-- [NVIDIA GPU Operator](docs/gpu.md): idle GPU Operator and
-  ClusterPolicy, health check, RTX 4090 support.
+- [NVIDIA GPU Operator](docs/gpu.md): GPU Operator and ClusterPolicy,
+  what runs on GPU nodes, health check, RTX 4090 support.
 - [First-install checklist](docs/checklist.md): 17 checks, each with
   its command and expected result, that verify on the cluster what
   reading the sources could not.

@@ -37,7 +37,7 @@ Operator** instead:
 | `openshift-ai` (+ config)                        | Red Hat OpenShift AI 3.5 (OCP only).                   |
 | `openshift-vertical-pod-autoscaler`              | VPA operator.                                          |
 | `openshift-ai-node-feature-discovery` (+ config) | NFD operator and CR (OCP only); see the NFD doc below. |
-| `openshift-ai-nvidia-gpu-operator` (+ config)    | Idle NVIDIA GPU Operator (OCP only); see gpu.md below. |
+| `openshift-ai-nvidia-gpu-operator` (+ config)    | NVIDIA GPU Operator (OCP only); see gpu.md below.      |
 | `openshift-ai-inference`                         | Granite model on vLLM with a smoke check (OCP only).   |
 | `patch-operator`                                 | Applies post-install patches to cluster objects.       |
 | `garbage-collector`                              | Cleans up orphaned resources.                          |

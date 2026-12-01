@@ -308,7 +308,7 @@ deleted. To turn the check off, set `smokeCheck.enabled: false`.
 Ingress on 8443 is open to any source, so the NetworkPolicy needs no
 change for the Job.
 
-## Accepted risk: predictor on control-plane nodes
+## Predictor on control-plane nodes
 
 On OCP the predictor tolerates the master taint and prefers workers,
 so it may run on a control-plane node.

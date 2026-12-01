@@ -1,8 +1,8 @@
 cpu:
   model:
-    # 4 CPUs, not the base 6: no OCP node has 6 CPUs free. Request =
-    # limit keeps Guaranteed QoS. Memory (15Gi) is the base value. See
-    # "Accepted risk: predictor on control-plane nodes" in
+    # 4 CPUs: no OCP node has 6 CPUs free. Request = limit keeps
+    # Guaranteed QoS. Memory comes from values.yaml. See
+    # "Predictor on control-plane nodes" in
     # okd/openshift-ai/docs/inference.md.
     resources:
       requests:

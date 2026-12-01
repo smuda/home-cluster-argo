@@ -47,8 +47,7 @@ the ingress CA to a `mktemp` file; row 7 reuses it and removes it.
 | 16  | vLLM `Avg ... throughput` log line             | learned               |
 | 17  | First Dependabot run on Red Hat registry       | no auth error         |
 
-Row 15 expects under `15Gi`: the limit was raised from 12Gi to 15Gi
-on 2026-11-30 (maintainer decision).
+Row 15 expects under `15Gi`, the predictor memory limit.
 
 ## Rows
 

@@ -11,7 +11,7 @@ same list also holds the nvidia.com ClusterPolicy check, documented in
 
 The checks are ungated: a kind that does not exist on a cluster type
 is never evaluated, so they do nothing on OKD, hcp or kind. They have
-no fixtures and no CI (decision in #128); try them by hand, see below.
+no fixtures and no CI; try them by hand, see below.
 There is deliberately no check for InferenceService (the built-in one
 stays), ServingRuntime, OdhDashboardConfig, NodeFeatureDiscovery,
 Auth or `argoproj.io/Application`.

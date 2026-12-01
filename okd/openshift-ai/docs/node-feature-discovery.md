@@ -31,8 +31,8 @@ Flags in `okd/_start/values.yaml` (`openshiftAiNodeFeatureDiscovery`):
 - Subscription `nfd`, channel `stable`, source `redhat-operators`:
   the Red Hat NFD package (cluster-nfd-operator release-4.22).
   Source: <https://docs.okd.io/4.22/hardware_enablement/psap-node-feature-discovery-operator.html>
-- `installPlanApproval: Automatic`: maintainer decision (auto
-  updates). NVIDIA and Red Hat docs show Manual with a pinned CSV for
+- `installPlanApproval: Automatic`: operator updates install without
+  approval. NVIDIA and Red Hat docs show Manual with a pinned CSV for
   other operators; no `startingCSV` is set so the channel head
   installs. Source: <https://docs.okd.io/4.22/hardware_enablement/psap-node-feature-discovery-operator.html>
 - OperatorGroup targets its own namespace: the NFD CSV supports only

@@ -58,8 +58,8 @@ All seven use the Argo CD project `openshift-ai`
 `redhat-ods-operator` matches neither. The project is rendered when
 any of `openshiftAi`, `openshiftAiNodeFeatureDiscovery`,
 `openshiftAiNvidiaGpuOperator` or `openshiftAiInference` has
-`use: true`. Decision: a new project instead of widening `okd`, with
-no wildcards (maintainer decision on #131).
+`use: true`. The project lists its repos, namespaces and kinds
+explicitly, with no wildcards.
 
 | Field                      | Value                                                                                                                                                                                                                      | What and why                                                                                                                                                                                                            |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -93,7 +93,7 @@ Flags in `okd/_start/values.yaml`:
 | ----------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Subscription name             | rhods-operator                    | The OLM package. Source redhat-operators.                                                                                                                                                                     |
 | channel                       | eus-3.5                           | 3.x EUS line, full support to 2027-03-29, supports OCP 4.22 (#115, #119). Exists in the cluster catalog (rhods-operator.3.5.4).                                                                               |
-| installPlanApproval           | Automatic                         | Maintainer decision: auto approve.                                                                                                                                                                            |
+| installPlanApproval           | Automatic                         | Operator updates install without approval.                                                                                                                                                                    |
 | startingCSV                   | not set                           | See below.                                                                                                                                                                                                    |
 | config.env DISABLE_DSC_CONFIG | "true"                            | The operator ships "false" and creates its own default-dsci with monitoring Managed. Any value except "false" stops that, so Git owns DSCI. Code: pkg/operatorconfig/operator-config.go in the operator repo. |
 | OperatorGroup                 | no targetNamespaces               | The CSV supports only AllNamespaces.                                                                                                                                                                          |
@@ -193,7 +193,7 @@ Auth auth (services.platform.opendatahub.io/v1alpha1, cluster scoped):
 | adminGroups   | [github-cluster-admins] | Dashboard and platform admins. Group defined in `cluster-admins/templates/custom-cluster-admin.yaml`. The CRD rejects an empty list, `system:authenticated` and empty strings.                                                                                                                                                 |
 | allowedGroups | [github-cluster-admins] | Who may use the dashboard only. Inference access is RBAC `get` on the InferenceService, checked by kube-rbac-proxy (SubjectAccessReview), plus the per-InferenceService annotation `security.opendatahub.io/enable-auth: "true"`. Values `auth.adminGroups` and `auth.allowedGroups` in `okd/openshift-ai-config/values.yaml`. |
 
-Decision (maintainer, #134): Git owns Auth. The operator's default is
+Git owns Auth. The operator's default is
 `rhods-admins` for admins and `system:authenticated` for allowed, which
 would let every logged-in user in. The operator only creates Auth when
 it does not exist (`CreateAuth` does a Get, then a Create, and never
@@ -210,8 +210,8 @@ Application), the operator's DSCI controller watches Auth
 (`adminGroups: [rhods-admins]`,
 `allowedGroups: [system:authenticated]`). That opens the dashboard to
 every logged-in user until Git's Auth is applied again, which never
-happens once the Application is gone. The maintainer accepted this
-risk (#134); no `Prune=false` or `Delete=false` is set.
+happens once the Application is gone. No `Prune=false` or
+`Delete=false` is set.
 Sources: the operator's `api/services/v1alpha1/auth_types.go` and
 `internal/controller/dscinitialization/` (`auth.go`,
 `dscinitialization_controller.go`).

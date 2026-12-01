@@ -4,6 +4,11 @@
 # set in Git). use_ocp_driver_toolkit builds the driver in-cluster with
 # the Driver Toolkit, so no entitlement is needed. Do not add GPUCluster
 # or NVIDIADriver: GPUCluster cannot co-exist with ClusterPolicy.
+# Field reference (or oc explain clusterpolicy.spec.<field>):
+# https://github.com/NVIDIA/gpu-operator/blob/v26.7.3/api/nvidia/v1/clusterpolicy_types.go
+# OCP install guide:
+# https://docs.nvidia.com/datacenter/cloud-native/openshift/latest/install-gpu-ocp.html
+# Why the values are set: okd/openshift-ai/docs/gpu.md.
 apiVersion: nvidia.com/v1
 kind: ClusterPolicy
 metadata:

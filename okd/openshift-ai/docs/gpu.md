@@ -65,7 +65,7 @@ SCCs still gate which pods may use it).
 | psa.enabled                     | omitted (false)                   | Default false. Git sets the namespace labels instead of the operator.                                                                                                                                                   |
 | driver version and repository   | omitted                           | The operator uses its default driver image from the CSV.                                                                                                                                                                |
 | GPUCluster, NVIDIADriver        | not created                       | GPUCluster and ClusterPolicy cannot co-exist; NVIDIADriver is the CRD-driven driver path, off here (`useNvidiaDriverCRD: false`).                                                                                       |
-| other ClusterPolicy fields      | the CSV alm-example               | Rendered verbatim so operator defaults are not guessed.                                                                                                                                                                 |
+| other ClusterPolicy fields      | the CSV alm-example               | Rendered verbatim so operator defaults are not guessed. Field reference: [clusterpolicy_types.go](https://github.com/NVIDIA/gpu-operator/blob/v26.7.3/api/nvidia/v1/clusterpolicy_types.go).                            |
 
 The ClusterPolicy renders only when the cluster serves
 `nvidia.com/v1/ClusterPolicy` (API guard, as in the other `-config`

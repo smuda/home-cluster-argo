@@ -487,10 +487,19 @@ predictor.
 ### opencode
 
 `hack/opencode-ocp.sh` starts opencode against the granite instance.
-Arguments pass through to opencode. It needs `oc` logged in to the
-cluster with rights to create a token for the
-`granite-3-2-2b-instruct-client` ServiceAccount, and `opencode` on the
-PATH. The script:
+Arguments pass through to opencode. It needs `opencode` on the PATH
+and `oc` logged in to the cluster with rights to:
+
+- get the Route `granite-3-2-2b-instruct` in
+  `okd-openshift-ai-inference`;
+- get `ingresses.config.openshift.io/cluster`;
+- get the ConfigMap `default-ingress-cert` in
+  `openshift-config-managed`;
+- create a token for the `granite-3-2-2b-instruct-client`
+  ServiceAccount (`serviceaccounts/token`).
+
+A missing right stops the script with a Forbidden error before
+opencode starts. The script:
 
 - reads the apps domain from `ingresses.config/cluster` and the Route
   host, and stops when the host is not under that domain, before it

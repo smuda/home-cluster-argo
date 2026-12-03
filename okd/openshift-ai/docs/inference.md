@@ -102,6 +102,8 @@ Every other key under an instance is a setting with the same name as
 in the type's `defaults`: `maxModelLen`, `dtype`, `kvCacheSpace`,
 `resources`, `tolerations`, `affinity` and the three probes for cpu;
 `resources`, `tolerations`, `affinity` and the three probes for cuda.
+Both types also take the optional `toolCallParser`, which has no
+default.
 The effective settings are the type's `defaults` merged with the
 instance, the instance winning. Maps merge deeply, so an instance can
 override `resources.limits.cpu` alone. Lists replace, so an instance
@@ -151,6 +153,14 @@ instances with null").
 
 `defaults` takes no `model` key: the model is per instance.
 
+`toolCallParser` is the name of a vLLM tool-call parser, for example
+`granite`. When it is set, the InferenceService passes
+`--enable-auto-tool-choice` and `--tool-call-parser=<value>` after the
+other args; when it is absent or empty, neither flag is passed and the
+model does not call tools. The granite instance sets `granite`. The
+cuda InferenceService renders its `args` block when the served name
+differs from the instance name or `toolCallParser` is set.
+
 The rules live in `templates/_helpers.tpl`. `templates/validate.yaml`
 and the InferenceService and smoke Job templates include them, and
 they fail the render, naming the key path, when:
@@ -166,6 +176,8 @@ they fail the render, naming the key path, when:
 - a cpu instance's effective `maxModelLen` or `kvCacheSpace` is not a
   positive integer, or its `dtype` is not one of `auto`, `half`,
   `float16`, `bfloat16`, `float`, `float32`;
+- an instance's effective `toolCallParser` is set and is not a string
+  matching `^[a-z0-9_-]+$`;
 - `<type>.instances` is set and is not a map;
 - the smoke check is enabled, an instance exists and
   `scripts/smoke-check.sh` is missing or empty.
@@ -238,7 +250,9 @@ the OCP values in `values-ocp.yaml`.
 | storageUri                                     | `oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce...706117` | Modelcar image, tag `3.0` in the catalog, pinned by manifest list digest (all four architectures). Needs the cluster pull secret for registry.redhat.io.                                      |
 | CPU request = limit                            | 4 on OCP (base 6)                                                                                  | vLLM threads follow the CPU limit; equal values give Guaranteed QoS. The base value is 6; `values-ocp.yaml` sets 4 because no OCP node has 6 CPUs free. Expect slower generation than with 6. |
 | memory request = limit                         | 15Gi                                                                                               | About 5 GiB of BF16 weights plus 4 GiB KV cache plus headroom. Measured on OCP on 2026-11-30: 10949Mi, which leaves about 4Gi spare.                                                          |
-| `--max-model-len`                              | 8192                                                                                               | Bounds KV cache use; the model supports far more, which the 4 GiB cache could not hold.                                                                                                       |
+| `--max-model-len`                              | 20480 (default 8192)                                                                               | Bounds KV cache use. The granite instance sets 20480 so an agent's system prompt and tool definitions fit: 80 KiB per token, so 1.6 GiB of the 4 GiB cache.                                   |
+| `--enable-auto-tool-choice`                    | set when `toolCallParser` is set                                                                   | Lets the model answer with tool calls; vLLM loads the parser only when this flag is present. Source: vLLM tool-calling docs.                                                                  |
+| `--tool-call-parser`                           | granite                                                                                            | Parser for Granite 3.x tool calls, from `toolCallParser`. Source: vLLM tool-calling docs; the parser ships in the 3.5 CPU image.                                                              |
 | `--dtype`                                      | bfloat16                                                                                           | The checkpoint's native type.                                                                                                                                                                 |
 | `VLLM_CPU_KVCACHE_SPACE`                       | "4" (GiB)                                                                                          | KV cache size on CPU. A string, as env values must be.                                                                                                                                        |
 | `VLLM_NO_USAGE_STATS`                          | "1"                                                                                                | Turns off vLLM usage reporting to https://stats.vllm.ai, which upstream sends at startup and every 10 minutes by default. No usage data leaves the cluster. Hardcoded in the template.        |
@@ -469,6 +483,54 @@ trusting `service-ca.crt` from the same directory. Their ServiceAccount
 needs the `get` Role binding above. Use a dedicated low-privilege
 ServiceAccount for this, because the caller's token is sent on to the
 predictor.
+
+### opencode
+
+`hack/opencode-ocp.sh` starts opencode against the granite instance.
+Arguments pass through to opencode. It needs `oc` logged in to the
+cluster with rights to create a token for the
+`granite-3-2-2b-instruct-client` ServiceAccount, and `opencode` on the
+PATH. The script:
+
+- reads the apps domain from `ingresses.config/cluster` and the Route
+  host, and stops when the host is not under that domain, before it
+  creates a token;
+- sets `OCP_INFERENCE_BASE_URL=https://<host>/v1`;
+- writes the ingress CA to a temporary file (mode 600, removed when
+  opencode exits) and sets `NODE_EXTRA_CA_CERTS` to it; a
+  `NODE_EXTRA_CA_CERTS` file that is already set is kept in the bundle;
+- creates a token for the client ServiceAccount, valid for 8h
+  (`OCP_INFERENCE_TOKEN_DURATION` changes it), and passes it to opencode
+  as `OCP_INFERENCE_TOKEN`;
+- sets `OPENCODE_CONFIG` to `hack/opencode/opencode.jsonc`, which
+  opencode merges with the user's own configuration.
+
+The script runs `opencode --standalone`: a private server for that run
+instead of opencode's shared background server. The token, the CA and
+the repo configuration reach only that server and end with the run.
+
+The script never prints the token or writes it to disk. opencode and
+every process it starts (shell commands, MCP servers, plugins) inherit
+`OCP_INFERENCE_TOKEN` in their environment. The token is limited to
+`get` on the one InferenceService and expires after
+`OCP_INFERENCE_TOKEN_DURATION`.
+
+The config declares the `ocp` provider with the granite model, tool
+calling on and a context of 20480 tokens, the instance's
+`maxModelLen`. It holds no host, token or CA. It sets opencode to ask
+before shell commands, file edits and web fetches, because the model's
+tool calls run with the user's `oc` login and files; reads are allowed.
+The caveat above about a custom default router certificate applies to
+the CA. The model runs on CPU, so answers are slow.
+
+Two things widen what opencode trusts:
+
+- The ingress CA is added to opencode's trust for all its TLS
+  connections, not only those to the Route.
+- A project `opencode.json` or `opencode.jsonc` or an `.opencode/`
+  directory in the working directory merges over the repo config and
+  can change the provider's `baseURL`, which sends the token there.
+  Start opencode from a checkout you trust.
 
 ## Operations notes
 

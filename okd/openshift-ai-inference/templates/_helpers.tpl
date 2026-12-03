@@ -99,6 +99,12 @@ The name limit is 51 so that <name>-smoke-check stays within 63.
 {{- fail (printf "%s.dtype must be one of auto, half, float16, bfloat16, float, float32" $path) }}
 {{- end }}
 {{- end }}
+{{- $tcp := (include "inference.settings" . | fromYaml).toolCallParser }}
+{{- if not (kindIs "invalid" $tcp) }}
+{{- if not (and (kindIs "string" $tcp) (or (not $tcp) (regexMatch "^[a-z0-9_-]+$" $tcp))) }}
+{{- fail (printf "%s.toolCallParser must match ^[a-z0-9_-]+$" $path) }}
+{{- end }}
+{{- end }}
 {{- $served := toString (include "inference.servedName" .) }}
 {{- if not (regexMatch `^[A-Za-z0-9][A-Za-z0-9._/:-]*$` $served) }}
 {{- fail (printf "%s.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$" $path) }}

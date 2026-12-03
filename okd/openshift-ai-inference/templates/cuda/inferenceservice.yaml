@@ -40,9 +40,15 @@ spec:
         name: vLLM
       runtime: vllm-cuda-runtime
       storageUri: {{ $s.model.storageUri | quote }}
-      {{- if ne $served $key }}
+      {{- if or (ne $served $key) $s.toolCallParser }}
       args:
+        {{- if ne $served $key }}
         - {{ printf "--served-model-name=%s" $served | quote }}
+        {{- end }}
+        {{- with $s.toolCallParser }}
+        - "--enable-auto-tool-choice"
+        - {{ printf "--tool-call-parser=%s" . | quote }}
+        {{- end }}
       {{- end }}
       env:
         - name: VLLM_NO_USAGE_STATS

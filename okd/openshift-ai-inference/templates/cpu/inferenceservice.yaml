@@ -46,6 +46,10 @@ spec:
         {{- if ne $served $key }}
         - {{ printf "--served-model-name=%s" $served | quote }}
         {{- end }}
+        {{- with $s.toolCallParser }}
+        - "--enable-auto-tool-choice"
+        - {{ printf "--tool-call-parser=%s" . | quote }}
+        {{- end }}
       env:
         - name: VLLM_CPU_KVCACHE_SPACE
           value: {{ printf "%d" (int64 $s.kvCacheSpace) | quote }}

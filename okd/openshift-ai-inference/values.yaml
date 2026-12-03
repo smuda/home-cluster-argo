@@ -56,6 +56,11 @@ cpu:
   # this map and keeps the instances.
   instances:
     granite-3-2-2b-instruct:
+      # 20480 tokens of KV cache (80 KiB each) fit in kvCacheSpace and
+      # leave room for an agent's system prompt and tool definitions.
+      maxModelLen: 20480
+      # vLLM's parser for Granite 3.x tool calls.
+      toolCallParser: granite
       model:
         # Tag 3.0 of rhai/modelcar-redhatai-granite-3-2-2b-instruct, pinned by
         # manifest list digest. Red Hat Ecosystem Catalog.

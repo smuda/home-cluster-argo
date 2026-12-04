@@ -3,6 +3,10 @@ apiVersion: datasciencecluster.opendatahub.io/v2
 kind: DataScienceCluster
 metadata:
   name: default-dsc
+  annotations:
+    # Argo CD never prunes or deletes this object: a CR that stops
+    # rendering, or a deleted Application, must not delete the platform.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   components:
     kserve:

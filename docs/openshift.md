@@ -61,7 +61,14 @@ and `okd-openshift-ai-config`) use the Argo CD project `openshift-ai`
 project allows only `openshift-*` and `okd-*` namespaces. The project
 is rendered when any OpenShift AI flag is on. Each `-config`
 Application sets `syncPolicy.retry` (CRDs do not exist on a first
-sync) and follows its parent's `use`.
+sync) and follows its parent's `use`. The DataScienceCluster,
+DSCInitialization, Auth and ClusterPolicy carry
+`Prune=false,Delete=false`: turning the parent `use` off leaves them in
+the cluster, and removing them is a manual `oc delete`. Delete the
+DataScienceCluster and DSCInitialization (or the operator) before
+Auth: while the operator runs, deleting Auth makes it recreate an
+open Auth (`allowedGroups: [system:authenticated]`;
+`okd/openshift-ai/README.md`, Auth).
 Settings and reasons: `okd/openshift-ai/README.md`.
 
 ## SCC and Pod Security

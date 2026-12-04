@@ -19,8 +19,14 @@ Both use project `openshift-ai` and namespace `nvidia-gpu-operator`.
 The `-config` Application sets `CreateNamespace=false` (the operator
 Application owns the namespace), has the same retry as the other
 `-config` Applications (10 times, 30s doubling to 5m). It follows the
-parent `use`. Wave 11 is after the NFD CR (wave 10): the ClusterPolicy
-reports `NFDLabelsMissing` until NFD has labelled a node.
+parent `use`. Wave 11 orders its creation after the NFD CR's
+Application (wave 10), but Argo CD does not wait for that Application
+to be healthy, so the ClusterPolicy can apply first and reports
+`NFDLabelsMissing` until NFD has labelled a node. The ClusterPolicy
+carries `argocd.argoproj.io/sync-options: Prune=false,Delete=false`:
+Argo CD never prunes or deletes it, and turning the parent `use` off
+leaves it in the cluster. Removing it is a manual
+`oc delete clusterpolicy gpu-cluster-policy`.
 
 Flags in `okd/_start/values.yaml` (`openshiftAiNvidiaGpuOperator`):
 

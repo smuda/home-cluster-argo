@@ -110,10 +110,13 @@ Ordering between Applications uses the
 
 Inside the `okd/` layer, `-config` Applications sit at a later wave
 than their operator (for example `okd-openshift-ai` at `0`,
-`okd-openshift-ai-config` at `10`). A `-config` Application whose CRs
-depend on CRDs the operator installs sets `syncPolicy.retry` and guards
-each CR on `.Capabilities.APIVersions`. The `openshift-ai` AppProject
-is wave `-1` so it exists before its Applications.
+`okd-openshift-ai-config` at `10`). Waves between Applications order
+their creation only: Argo CD has no health check for
+`argoproj.io/Application`, so a later wave does not wait for an earlier
+Application to be healthy. That is why a `-config` Application whose
+CRs depend on CRDs the operator installs sets `syncPolicy.retry` and
+guards each CR on `.Capabilities.APIVersions`. The `openshift-ai`
+AppProject is wave `-1` so it exists before its Applications.
 
 Within a cluster bootstrap, the practical dependency order
 (cert-manager CRDs → cert-manager → issuers → ingress → the rest) is

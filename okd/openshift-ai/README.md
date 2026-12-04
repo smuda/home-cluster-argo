@@ -61,13 +61,13 @@ any of `openshiftAi`, `openshiftAiNodeFeatureDiscovery`,
 `use: true`. The project lists its repos, namespaces and kinds
 explicitly, with no wildcards.
 
-| Field                      | Value                                                                                                                                                                                                                      | What and why                                                                                                                                                                                                            |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| sourceRepos                | https://github.com/smuda/home-cluster-argo.git                                                                                                                                                                             | Only this repo, not `*`, so the project cannot deploy from elsewhere.                                                                                                                                                   |
-| destinations[].server      | https://kubernetes.default.svc                                                                                                                                                                                             | The local cluster only, not `*`.                                                                                                                                                                                        |
-| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications, openshift-nfd, okd-openshift-ai-inference, nvidia-gpu-operator                                                                                                               | Exact names, no wildcards.                                                                                                                                                                                              |
-| clusterResourceWhitelist   | Namespace, DSCInitialization, DataScienceCluster, GatewayConfig, Auth, ClusterPolicy (nvidia.com)                                                                                                                          | Explicit cluster-scoped kinds the charts render, not `*`. Namespace is there because `CreateNamespace=true` with `managedNamespaceMetadata` syncs the namespace as a resource, and Argo CD checks it against this list. |
-| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io), NodeFeatureDiscovery (nfd.openshift.io), plus the inference kinds in docs/inference.md, including Job (batch) for the smoke check | Exactly the namespaced kinds the charts render.                                                                                                                                                                         |
+| Field                      | Value                                                                                                                                                                                                                                                              | What and why                                                                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sourceRepos                | https://github.com/smuda/home-cluster-argo.git                                                                                                                                                                                                                     | Only this repo, not `*`, so the project cannot deploy from elsewhere.                                                                                                                                                   |
+| destinations[].server      | https://kubernetes.default.svc                                                                                                                                                                                                                                     | The local cluster only, not `*`.                                                                                                                                                                                        |
+| destinations[].namespace   | redhat-ods-operator, redhat-ods-applications, openshift-nfd, okd-openshift-ai-inference, nvidia-gpu-operator                                                                                                                                                       | Exact names, no wildcards.                                                                                                                                                                                              |
+| clusterResourceWhitelist   | Namespace, DSCInitialization, DataScienceCluster, GatewayConfig, Auth, ClusterPolicy (nvidia.com)                                                                                                                                                                  | Explicit cluster-scoped kinds the charts render, not `*`. Namespace is there because `CreateNamespace=true` with `managedNamespaceMetadata` syncs the namespace as a resource, and Argo CD checks it against this list. |
+| namespaceResourceWhitelist | Subscription, OperatorGroup (operators.coreos.com), OdhDashboardConfig (opendatahub.io), NodeFeatureDiscovery (nfd.openshift.io), PrometheusRule (monitoring.coreos.com), plus the inference kinds in docs/inference.md, including Job (batch) for the smoke check | Exactly the namespaced kinds the charts render.                                                                                                                                                                         |
 
 The kind allowlists apply to every destination in the project, not per
 namespace, so the project may sync any listed kind into any listed
@@ -131,6 +131,23 @@ cannot fail the sync. The Application still retries up to 10 times
 example the OdhDashboardConfig target namespace
 `redhat-ods-applications` not yet created by the operator. Template
 comment in `okd/_start/templates/openshift-ai-config.yaml`.
+
+DSCInitialization, DataScienceCluster and Auth carry
+`argocd.argoproj.io/sync-options: Prune=false,Delete=false`, as does
+the ClusterPolicy in `okd/openshift-ai-nvidia-gpu-operator-config`:
+
+| Setting      | Value                    | What and why                                                                                                                                                   |
+| ------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| sync-options | Prune=false,Delete=false | Argo CD never prunes or deletes these objects. A CR that stops rendering, or a deleted Application, must not delete the platform or reopen Auth to every user. |
+
+Turning a parent `use` flag off therefore removes the Application but
+leaves its CRs in the cluster. Removing them is a manual
+`oc delete`: DataScienceCluster `default-dsc`, DSCInitialization
+`default-dsci`, Auth `auth` and ClusterPolicy `gpu-cluster-policy`.
+The order matters: delete the DataScienceCluster and
+DSCInitialization (or the operator) before Auth. While the operator
+runs, deleting Auth makes its DSCI controller recreate an open Auth
+(`allowedGroups: [system:authenticated]`, see Auth below).
 
 DSCInitialization default-dsci (dscinitialization.opendatahub.io/v2):
 
@@ -210,9 +227,9 @@ If Auth is deleted, the operator's DSCI controller watches Auth
 (`adminGroups: [rhods-admins]`,
 `allowedGroups: [system:authenticated]`), which lets every logged-in
 user into the dashboard until Argo CD applies Git's Auth again. Auth
-has no `Prune=false` or `Delete=false`, so deleting the
-`okd-openshift-ai-config` Application deletes Auth and leaves the
-operator's default in place.
+has `Prune=false,Delete=false`, so Argo CD never deletes it, and
+deleting the `okd-openshift-ai-config` Application leaves Git's Auth in
+place.
 Sources: the operator's `api/services/v1alpha1/auth_types.go` and
 `internal/controller/dscinitialization/` (`auth.go`,
 `dscinitialization_controller.go`).
@@ -239,6 +256,9 @@ operator `api/` types, both at rhoai-3.5 (links above).
   DSCInitialization monitoring is Removed, so OpenShift AI's own
   observability stack is not deployed. The predictor sets limits,
   which the CPU and memory graphs need.
+- The inference chart renders a PrometheusRule with four alerts
+  (target down, queued requests, KV cache usage, time to first
+  token); see `docs/inference.md`.
 - The operator owns `redhat-ods-applications` and resets its Pod
   Security enforce label to `baseline` on every reconcile. Git does not
   manage that namespace, so do not fight it.

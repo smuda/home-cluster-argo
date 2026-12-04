@@ -3,6 +3,10 @@ apiVersion: dscinitialization.opendatahub.io/v2
 kind: DSCInitialization
 metadata:
   name: default-dsci
+  annotations:
+    # Argo CD never prunes or deletes this object: a CR that stops
+    # rendering, or a deleted Application, must not delete the platform.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
 spec:
   applicationsNamespace: {{ .Values.applicationsNamespace }}
   monitoring:

@@ -13,6 +13,21 @@ Use: include ... | fromYaml
 {{- end }}
 
 {{/*
+The sorted names of all instances, cpu and cuda, as a YAML list.
+Argument: root (the top-level context).
+Use: include ... | fromYamlArray
+*/}}
+{{- define "inference.instanceNames" -}}
+{{- $names := list }}
+{{- range $type := list "cpu" "cuda" }}
+{{- range $key := keys (include "inference.instances" (dict "root" $.root "type" $type) | fromYaml) }}
+{{- $names = append $names $key }}
+{{- end }}
+{{- end }}
+{{- toYaml (sortAlpha $names) }}
+{{- end }}
+
+{{/*
 The effective settings of one instance as YAML: the type's defaults
 merged with the instance, the instance winning. Maps merge deeply,
 lists replace, and an empty value in the instance does not override a
@@ -55,6 +70,18 @@ template error.
 {{- $count = add1 $count }}
 {{- include "inference.validateInstance" (dict "root" $root "type" $type "key" $key "inst" $inst) }}
 {{- end }}
+{{- end }}
+{{- $alerts := default dict $root.Values.alerts }}
+{{- if not (kindIs "map" $alerts) }}
+{{- fail "alerts must be a map" }}
+{{- end }}
+{{- $kv := $alerts.kvCacheUsage }}
+{{- if not (and (include "inference.isNumber" $kv) (gt (float64 $kv) 0.0) (le (float64 $kv) 1.0)) }}
+{{- fail "alerts.kvCacheUsage must be a number greater than 0 and at most 1" }}
+{{- end }}
+{{- $ttft := $alerts.timeToFirstTokenSeconds }}
+{{- if not (and (include "inference.isNumber" $ttft) (gt (float64 $ttft) 0.0)) }}
+{{- fail "alerts.timeToFirstTokenSeconds must be a positive number" }}
 {{- end }}
 {{- if and $root.Values.smokeCheck.enabled $count (not ($root.Files.Get "scripts/smoke-check.sh")) }}
 {{- fail "scripts/smoke-check.sh is missing or empty; smokeCheck needs it" }}
@@ -109,6 +136,14 @@ The name limit is 51 so that <name>-smoke-check stays within 63.
 {{- if not (regexMatch `^[A-Za-z0-9][A-Za-z0-9._/:-]*$` $served) }}
 {{- fail (printf "%s.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$" $path) }}
 {{- end }}
+{{- end }}
+
+{{/*
+Prints true when the argument is a YAML number (float64, int or
+int64), and nothing otherwise.
+*/}}
+{{- define "inference.isNumber" -}}
+{{- if or (kindIs "float64" .) (kindIs "int" .) (kindIs "int64" .) }}true{{ end }}
 {{- end }}
 
 {{/*

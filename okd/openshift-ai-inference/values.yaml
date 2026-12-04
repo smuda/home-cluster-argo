@@ -96,6 +96,16 @@ cuda:
 # Router timeout copied to the Route by odh-model-controller.
 routeTimeout: 5m
 
+# PrometheusRule for the predictors (okd/openshift-ai/docs/inference.md).
+# Rendered only where the PrometheusRule API exists.
+alerts:
+  enabled: true
+  # Fraction (0-1] of the KV cache in use.
+  kvCacheUsage: 0.9
+  # p95 time to first token. A CPU predictor needs minutes for a
+  # prompt near maxModelLen, so the default is generous.
+  timeToFirstTokenSeconds: 120
+
 # PostSync smoke check: okd/openshift-ai/docs/inference.md.
 smokeCheck:
   enabled: true

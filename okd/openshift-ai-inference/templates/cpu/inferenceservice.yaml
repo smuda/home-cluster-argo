@@ -57,6 +57,10 @@ spec:
           value: "1"
         - name: DO_NOT_TRACK
           value: "1"
+        - name: HF_HUB_OFFLINE
+          value: "1"
+        - name: TRANSFORMERS_OFFLINE
+          value: "1"
       resources:
         {{- $s.resources | toYaml | nindent 8 }}
       startupProbe:

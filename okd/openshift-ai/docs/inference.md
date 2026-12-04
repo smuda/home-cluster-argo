@@ -13,18 +13,18 @@ Ecosystem Catalog.
 
 ## Application and namespace
 
-| Setting                   | Value                                 | What and why                                                                                                                |
-| ------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| openshiftAiInference.use  | false (true on OCP)                   | `okd/_start/values.yaml`; `values-ocp.yaml` turns it on. OKD has no Red Hat catalog; `values-hcp.yaml` does not turn it on. |
-| Application wave          | 20                                    | After the operator (0) and the platform CRs (10), so the KServe CRDs exist.                                                 |
-| retry                     | 10 times, 30s doubling to 5m          | Same as `okd-openshift-ai-config`. Covers a KServe webhook that is not serving yet.                                         |
-| namespace                 | okd-openshift-ai-inference            | Matches the `openshift-ai` AppProject destination (exact name).                                                             |
-| Pod Security              | restricted on enforce, audit and warn | Least privilege; the predictor and modelcar containers pass it.                                                             |
-| scc.podSecurityLabelSync  | "false"                               | Keeps the labels above authoritative.                                                                                       |
-| opendatahub.io/dashboard  | "true"                                | Shows the namespace in the OpenShift AI dashboard.                                                                          |
-| modelmesh-enabled         | "false"                               | RawDeployment only, no ModelMesh.                                                                                           |
-| openshift.io/display-name | OpenShift AI inference                | Annotation, name in the dashboard.                                                                                          |
-| control-plane label       | never set                             | The KServe pod webhook skips namespaces that carry it, so the predictor pod would not be mutated (modelcar, storage).       |
+| Setting                   | Value                                 | What and why                                                                                                                                                                                                 |
+| ------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| openshiftAiInference.use  | false (true on OCP)                   | `okd/_start/values.yaml`; `values-ocp.yaml` turns it on. OKD has no Red Hat catalog; `values-hcp.yaml` does not turn it on.                                                                                  |
+| Application wave          | 20                                    | Orders creation after the operator (0) and the platform CRs (10); Argo CD does not wait for those Applications to be healthy. The InferenceService API guard and the retry cover CRDs that do not exist yet. |
+| retry                     | 10 times, 30s doubling to 5m          | Same as `okd-openshift-ai-config`. Covers CRDs and a KServe webhook that are not there yet.                                                                                                                  |
+| namespace                 | okd-openshift-ai-inference            | Matches the `openshift-ai` AppProject destination (exact name).                                                                                                                                              |
+| Pod Security              | restricted on enforce, audit and warn | Least privilege; the predictor and modelcar containers pass it.                                                                                                                                              |
+| scc.podSecurityLabelSync  | "false"                               | Keeps the labels above authoritative.                                                                                                                                                                        |
+| opendatahub.io/dashboard  | "true"                                | Shows the namespace in the OpenShift AI dashboard.                                                                                                                                                           |
+| modelmesh-enabled         | "false"                               | RawDeployment only, no ModelMesh.                                                                                                                                                                            |
+| openshift.io/display-name | OpenShift AI inference                | Annotation, name in the dashboard.                                                                                                                                                                           |
+| control-plane label       | never set                             | The KServe pod webhook skips namespaces that carry it, so the predictor pod would not be mutated (modelcar, storage).                                                                                        |
 
 The labels and annotation come from `managedNamespaceMetadata`, which
 the Application template emits only when
@@ -257,8 +257,10 @@ the OCP values in `values-ocp.yaml`.
 | `VLLM_CPU_KVCACHE_SPACE`                       | "4" (GiB)                                                                                          | KV cache size on CPU. A string, as env values must be.                                                                                                                                        |
 | `VLLM_NO_USAGE_STATS`                          | "1"                                                                                                | Turns off vLLM usage reporting to https://stats.vllm.ai, which upstream sends at startup and every 10 minutes by default. No usage data leaves the cluster. Hardcoded in the template.        |
 | `DO_NOT_TRACK`                                 | "1"                                                                                                | The generic opt-out vLLM also honours, set together with `VLLM_NO_USAGE_STATS` for the same reason: no usage data leaves the cluster. Hardcoded in the template.                              |
+| `HF_HUB_OFFLINE`                               | "1"                                                                                                | Models load from the modelcar at /mnt/models, so nothing needs the Hugging Face Hub; behind the egress policy a Hub lookup fails at once instead of hanging. Hardcoded in the template.       |
+| `TRANSFORMERS_OFFLINE`                         | "1"                                                                                                | Same as `HF_HUB_OFFLINE`, for the transformers library. Hardcoded in the template.                                                                                                            |
 | `VLLM_CPU_OMP_THREADS_BIND`                    | unset (auto)                                                                                       | Lets vLLM pick; pinning needs knowledge of the node topology.                                                                                                                                 |
-| startupProbe                                   | HTTP /health 8080, every 10s, 90 failures, timeout 5s                                              | Up to 15 minutes to pull the image, load the model and warm up.                                                                                                                               |
+| startupProbe                                   | HTTP /health 8080, every 10s, 90 failures, timeout 5s                                              | Up to 15 minutes after the container starts to load the model and warm up.                                                                                                                    |
 | readinessProbe                                 | HTTP /health 8080, every 10s, timeout 5s                                                           | Takes the pod out of the Service when vLLM stops answering.                                                                                                                                   |
 | livenessProbe                                  | HTTP /health 8080, every 30s, 3 failures, timeout 5s                                               | Restarts a hung vLLM; slower than readiness to avoid restarts under load.                                                                                                                     |
 | predictor.tolerations                          | OCP: `node-role.kubernetes.io/master` Exists NoSchedule; base: none                                | Allows the pod on the control-plane nodes, which have the free CPU the workers lack. Allows, does not force: see affinity. Set in `values-ocp.yaml`.                                          |
@@ -311,13 +313,16 @@ oc adm policy who-can get inferenceservices.serving.kserve.io \
 
 ## NetworkPolicy
 
-One policy for the release, `<release>-predictor-ingress` (on OCP
-`okd-openshift-ai-inference-predictor-ingress`, from the Application's
-`releaseName`). It selects the predictor pods of every instance with
+Two policies for the release, `<release>-predictor-ingress` and
+`<release>-predictor-egress` (on OCP
+`okd-openshift-ai-inference-predictor-ingress` and
+`okd-openshift-ai-inference-predictor-egress`, from the Application's
+`releaseName`). Both select the predictor pods of every instance with
 `serving.kserve.io/inferenceservice In [<instance>, ...]` (all
-instance names of both types, sorted) and allows ingress on TCP 8443
-from any source, and a second rule that allows TCP 8080 only from
-namespaces labelled `network.openshift.io/policy-group: monitoring`.
+instance names of both types, sorted). The ingress policy allows
+ingress on TCP 8443 from any source, and a second rule that allows
+TCP 8080 only from namespaces labelled
+`network.openshift.io/policy-group: monitoring`.
 On OCP 4.22 those are `openshift-monitoring` and
 `openshift-user-workload-monitoring`; list them with
 `oc get ns -l network.openshift.io/policy-group=monitoring`. No other
@@ -336,8 +341,28 @@ not per path, so pods in those namespaces can also reach the
 unauthenticated vLLM API on 8080 (the ServingRuntime starts vLLM without
 `--api-key`). Unlike `cluster-addons/grafana-operator`, which also
 renders a default-deny policy for Ingress and Egress, this chart has no
-default-deny: only Ingress is restricted, and predictor egress is open.
+default-deny: only the predictor pods are restricted.
 Kubelet probes come from the node and are normally not blocked.
+
+The egress policy allows only DNS and the API server:
+
+| Destination | Namespace and pods                                               | Ports                | Why                                                                 |
+| ----------- | ---------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------- |
+| DNS         | namespace `openshift-dns`                                        | 53 and 5353, TCP/UDP | Name resolution.                                                    |
+| API server  | `openshift-kube-apiserver`, pods `app: openshift-kube-apiserver` | 6443, TCP            | kube-rbac-proxy calls the TokenReview and SubjectAccessReview APIs. |
+
+vLLM loads the model from the modelcar volume (`/mnt/models`) and sets
+`VLLM_NO_USAGE_STATS=1`, so it needs no other egress. The smoke Job
+pod does not carry the `serving.kserve.io/inferenceservice` label, so
+neither policy selects it.
+
+The policy applies to the whole pod and kube-rbac-proxy needs the API
+server, so it does not stop a caller's token that reaches the
+predictor from being used against the API server from inside the pod.
+DNS queries also resolve external names through `openshift-dns`. The
+policy closes every other destination. Callers therefore use a
+dedicated low-privilege ServiceAccount with a short token, as in
+Calling the model.
 
 ### Metrics
 
@@ -347,6 +372,30 @@ ServiceMonitor `<isvc>-metrics` that KServe creates (label
 dashboard reads model metrics from the cluster Thanos querier.
 DSCInitialization monitoring is Removed, so OpenShift AI's own
 observability stack is not deployed.
+
+### Alerts
+
+`templates/prometheusrule.yaml` renders one PrometheusRule,
+`<release>-alerts`, with the group `openshift-ai-inference.rules`. It
+renders when `alerts.enabled` is true, at least one instance exists
+and the cluster serves `monitoring.coreos.com/v1/PrometheusRule`.
+User-workload Thanos Ruler evaluates the rules, and the alerts go to
+the platform Alertmanager. All four are `severity: warning`. The
+`openshift-ai` AppProject lists PrometheusRule in its
+namespaceResourceWhitelist.
+
+| Alert                      | Fires when                                                                                        | For | Why                                                                                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| InferenceMetricsDown       | Per instance, no `up == 1` series for job `<instance>-metrics`.                                   | 20m | The startupProbe allows up to 15m after the container starts; the old pod's termination and the image pulls come on top, so a normal rollout does not fire. The rest are blind without the target. |
+| InferenceRequestsQueued    | `vllm:num_requests_waiting` is above 0.                                                           | 10m | Requests wait when the scheduler cannot admit them (KV cache, maximum number of sequences or per-step token budget). A short wait is normal; waiting for 10m means callers queue.                  |
+| InferenceKVCacheNearlyFull | `vllm:kv_cache_usage_perc` is above `alerts.kvCacheUsage`.                                        | 10m | A full KV cache stalls new requests.                                                                                                                                                               |
+| InferenceSlowFirstToken    | The p95 of `vllm:time_to_first_token_seconds` over 15m is above `alerts.timeToFirstTokenSeconds`. | 15m | Callers wait too long for the first token. With no traffic the rate is 0 and `histogram_quantile` returns NaN, so the comparison is false and it does not fire when idle.                          |
+
+| Setting                        | Value | What and why                                                                                                                         |
+| ------------------------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| alerts.enabled                 | true  | Renders the PrometheusRule.                                                                                                          |
+| alerts.kvCacheUsage            | 0.9   | Fraction (0-1] of the KV cache in use. A number with 0 < x <= 1; the render fails otherwise.                                         |
+| alerts.timeToFirstTokenSeconds | 120   | p95 time to first token. A CPU predictor needs minutes for a prompt near maxModelLen, so the default is generous. A positive number. |
 
 ## Smoke check
 
@@ -444,9 +493,8 @@ Mitigations in place:
   IgnoredDuringExecution and there is no descheduler, so a pod that
   landed on a master stays there until the next rollout or restart.
 
-There is no egress NetworkPolicy. One would have to allow DNS and the
-API server (kube-rbac-proxy needs it for the TokenReview and
-SubjectAccessReview).
+The egress NetworkPolicy limits the predictor pods to DNS and the API
+server (see NetworkPolicy above).
 
 ## Calling the model
 

@@ -1,0 +1,80 @@
+{{- include "inference.validate" . }}
+{{- $names := include "inference.instanceNames" (dict "root" $) | fromYamlArray }}
+{{- $ns := .Release.Namespace }}
+{{- if and .Values.alerts.enabled $names (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule") }}
+# Alerting rules for the predictors. User-workload monitoring scrapes
+# the vllm:* series through the ServiceMonitor KServe creates, and its
+# Thanos Ruler evaluates these rules. Alerts go to the platform
+# Alertmanager.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-alerts
+  namespace: {{ .Release.Namespace }}
+spec:
+  groups:
+    - name: openshift-ai-inference.rules
+      rules:
+        {{- range $key := $names }}
+        # The predictor's scrape target is gone or down: the other
+        # alerts for it are blind. The startupProbe allows up to 15m
+        # after the container starts; the old pod's termination and the
+        # image pulls come on top, so 20m keeps a normal rollout from
+        # firing.
+        - alert: InferenceMetricsDown
+          expr: absent(up{namespace="{{ $ns }}", job="{{ $key }}-metrics"} == 1)
+          for: 20m
+          labels:
+            severity: warning
+            inferenceservice: {{ $key }}
+          annotations:
+            summary: No healthy metrics target for {{ $key }}
+            description: >-
+              Prometheus has had no healthy scrape target for
+              {{ $key }} in {{ $ns }} for 20m. The predictor is down,
+              not ready or cannot be scraped.
+        {{- end }}
+        # Requests wait when the scheduler cannot admit them: the KV
+        # cache, the maximum number of sequences or the per-step token
+        # budget is full. A short wait is normal; waiting for 10m
+        # means callers queue.
+        - alert: InferenceRequestsQueued
+          expr: max by (job) (vllm:num_requests_waiting{namespace="{{ $ns }}"}) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Requests are queued at {{ "{{ $labels.job }}" }}
+            description: >-
+              Requests have been waiting at {{ "{{ $labels.job }}" }} in
+              {{ $ns }} for 10m: the scheduler cannot admit them (KV cache,
+              maximum number of sequences or per-step token budget).
+        # A full KV cache stalls new requests; vLLM then queues them or
+        # preempts running ones.
+        - alert: InferenceKVCacheNearlyFull
+          expr: max by (job) (vllm:kv_cache_usage_perc{namespace="{{ $ns }}"}) > {{ .Values.alerts.kvCacheUsage }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: KV cache nearly full at {{ "{{ $labels.job }}" }}
+            description: >-
+              The KV cache at {{ "{{ $labels.job }}" }} in {{ $ns }} has
+              been above {{ .Values.alerts.kvCacheUsage }} of its
+              capacity for 10m.
+        # Callers wait too long for the first token. With no traffic the
+        # rate is 0 and histogram_quantile returns NaN, so the
+        # comparison is false and this does not fire when the model is
+        # idle.
+        - alert: InferenceSlowFirstToken
+          expr: histogram_quantile(0.95, sum by (job, le) (rate(vllm:time_to_first_token_seconds_bucket{namespace="{{ $ns }}"}[15m]))) > {{ .Values.alerts.timeToFirstTokenSeconds }}
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Slow time to first token at {{ "{{ $labels.job }}" }}
+            description: >-
+              The p95 time to first token at {{ "{{ $labels.job }}" }} in
+              {{ $ns }} has been above
+              {{ .Values.alerts.timeToFirstTokenSeconds }}s for 15m.
+{{- end }}

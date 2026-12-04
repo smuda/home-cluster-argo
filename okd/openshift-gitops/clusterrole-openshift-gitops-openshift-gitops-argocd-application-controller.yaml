@@ -36,6 +36,20 @@ rules:
     verbs:
       - "*"
 
+# OpenShift AI
+  - apiGroups:
+      - datasciencecluster.opendatahub.io
+      - dscinitialization.opendatahub.io
+      - nfd.openshift.io
+      - nvidia.com
+      - opendatahub.io
+      - services.platform.opendatahub.io
+      - serving.kserve.io
+    resources:
+      - "*"
+    verbs:
+      - "*"
+
 # Third party ordered by name
   - apiGroups:
       - aquasecurity.github.io

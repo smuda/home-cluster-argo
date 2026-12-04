@@ -30,13 +30,49 @@ machineConfigs:
   use: true
   podSecurityLevel: restricted
 opendatahubOperator:
-  use: true
+  # Off on every type: the community ODH operator must not coexist with
+  # OpenShift AI on OCP.
+  use: false
   namespace: openshift-open-data-hub-operators
   # ODH community operator v1.5.0 controller-manager does not set
   # seccompProfile, so it cannot run under PodSecurity "restricted".
   # Run the operator namespace as privileged (see managedNamespaceMetadata
   # in templates/open-data-hub-operator.yaml, which also disables the
   # OpenShift scc label-sync so this level is not overwritten).
+  podSecurityLevel: privileged
+
+openshiftAi:
+  # OCP only (values-ocp.yaml turns it on). Install and EUS channel
+  # rationale: okd/openshift-ai/README.md.
+  use: false
+  namespace: redhat-ods-operator
+  podSecurityLevel: restricted
+openshiftAiNodeFeatureDiscovery:
+  use: false
+  namespace: openshift-nfd
+  # nfd-worker uses hostPath volumes and hostNetwork, which PodSecurity
+  # "restricted"/"baseline" forbid; run the namespace privileged. (The
+  # CR does not enable nfd-topology-updater.) managedNamespaceMetadata
+  # also sets scc.podSecurityLabelSync "false": the label sync is
+  # required off on openshift-nfd, where OLM sets it "true" and would
+  # rewrite these levels.
+  podSecurityLevel: privileged
+openshiftAiInference:
+  # OCP only (values-ocp.yaml turns it on). Granite on CPU behind an
+  # authenticated Route: okd/openshift-ai/docs/inference.md.
+  use: false
+  namespace: okd-openshift-ai-inference
+  podSecurityLevel: restricted
+openshiftAiNvidiaGpuOperator:
+  use: false
+  namespace: nvidia-gpu-operator
+  # Every GPU Operator operand DaemonSet (driver, container toolkit,
+  # device plugin, DCGM exporter, GFD, MIG manager, validators, ...) has
+  # a privileged: true container and hostPath volumes, some with
+  # hostPID, which PodSecurity "restricted"/"baseline" forbid; run the
+  # namespace privileged. managedNamespaceMetadata also sets
+  # scc.podSecurityLabelSync "false" so OpenShift does not rewrite these
+  # levels. No operand runs until a GPU node exists.
   podSecurityLevel: privileged
 openshiftGitOpsOperator:
   use: true

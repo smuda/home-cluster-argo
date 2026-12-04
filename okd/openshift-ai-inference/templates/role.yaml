@@ -1,0 +1,36 @@
+{{- $n := 0 }}
+{{- range $type := list "cpu" "cuda" }}
+{{- range $key, $inst := (include "inference.instances" (dict "root" $ "type" $type) | fromYaml) }}
+{{- if $n }}
+---
+{{- end }}
+{{- $n = add1 $n }}
+# kube-rbac-proxy checks get on this one InferenceService.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $key }}-client
+rules:
+  - apiGroups:
+      - serving.kserve.io
+    resources:
+      - inferenceservices
+    resourceNames:
+      - {{ $key }}
+    verbs:
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $key }}-client
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $key }}-client
+subjects:
+  - kind: ServiceAccount
+    name: {{ $key }}-client
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

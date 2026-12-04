@@ -1,0 +1,18 @@
+{{- if .Capabilities.APIVersions.Has "opendatahub.io/v1alpha/OdhDashboardConfig" }}
+apiVersion: opendatahub.io/v1alpha
+kind: OdhDashboardConfig
+metadata:
+  name: odh-dashboard-config
+  # Namespaced in the applications namespace, not the Application's
+  # destination namespace.
+  namespace: {{ .Values.applicationsNamespace }}
+  annotations:
+    # Same annotation the shipped CR carries: the operator leaves a CR
+    # marked unmanaged alone, so Git stays the owner.
+    opendatahub.io/managed: "false"
+spec:
+  dashboardConfig:
+    disableTracking: true
+  notebookController:
+    enabled: false
+{{- end }}

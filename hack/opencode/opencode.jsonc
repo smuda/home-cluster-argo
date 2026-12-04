@@ -1,0 +1,28 @@
+// Started by hack/opencode-ocp.sh, which sets OCP_INFERENCE_BASE_URL and
+// OCP_INFERENCE_TOKEN. The context limit is sized for opencode's prompt
+// and exceeds the CPU instance's maxModelLen (4096), so opencode needs an
+// instance with a larger context.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "ocp/granite-3-2-2b-instruct",
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "edit", "resource": "*", "effect": "ask" },
+    { "action": "webfetch", "resource": "*", "effect": "ask" }
+  ],
+  "providers": {
+    "ocp": {
+      "name": "OpenShift AI on OCP",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "env": ["OCP_INFERENCE_TOKEN"],
+      "settings": { "baseURL": "{env:OCP_INFERENCE_BASE_URL}" },
+      "models": {
+        "granite-3-2-2b-instruct": {
+          "name": "Granite 3.2 2B Instruct (CPU)",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 20480, "output": 4096 }
+        }
+      }
+    }
+  }
+}

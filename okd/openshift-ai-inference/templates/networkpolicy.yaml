@@ -1,0 +1,87 @@
+{{- $names := include "inference.instanceNames" (dict "root" $) | fromYamlArray }}
+{{- if $names }}
+# The chart's predictor pods accept ingress on the kube-rbac-proxy
+# port (8443) from any source (the Route's router and in-cluster
+# callers); the proxy authenticates. vLLM on 8080 is reachable only
+# from the OpenShift monitoring namespaces: user-workload Prometheus
+# scrapes vLLM /metrics through the ServiceMonitor KServe creates.
+# Every other pod gets 8443 only.
+# Egress is limited to DNS and the API server (second policy below).
+# There is no default-deny policy: only the predictor pods are
+# restricted.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  # Do not rename: Argo CD prunes before it creates, so a new name
+  # would delete the live policy first and leave vLLM 8080 open.
+  name: {{ .Release.Name }}-predictor-ingress
+spec:
+  podSelector:
+    matchExpressions:
+      - key: serving.kserve.io/inferenceservice
+        operator: In
+        values:
+          {{- toYaml $names | nindent 10 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: 8443
+          protocol: TCP
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              network.openshift.io/policy-group: monitoring
+      ports:
+        - port: 8080
+          protocol: TCP
+
+---
+# Egress of the predictor pods: DNS and the API server only.
+# kube-rbac-proxy calls the API server for the TokenReview and
+# SubjectAccessReview. vLLM loads the model from the modelcar volume
+# and needs no other egress. The policy applies to the whole pod, so
+# it does not stop a caller's token that reaches the predictor from
+# being used against the API server from inside the pod, and DNS
+# queries resolve external names through openshift-dns. Callers use a
+# dedicated low-privilege ServiceAccount with a short token.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  # Do not rename: Argo CD prunes before it creates, so a new name
+  # would delete the live policy first and leave egress open.
+  name: {{ .Release.Name }}-predictor-egress
+spec:
+  podSelector:
+    matchExpressions:
+      - key: serving.kserve.io/inferenceservice
+        operator: In
+        values:
+          {{- toYaml $names | nindent 10 }}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+        - port: 5353
+          protocol: UDP
+        - port: 5353
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-kube-apiserver
+          podSelector:
+            matchLabels:
+              app: openshift-kube-apiserver
+      ports:
+        - port: 6443
+          protocol: TCP
+{{- end }}

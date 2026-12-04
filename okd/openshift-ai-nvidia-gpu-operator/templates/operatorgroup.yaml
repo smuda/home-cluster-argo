@@ -1,0 +1,11 @@
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: nvidia-gpu-operator-group
+  namespace: "{{ .Release.Namespace }}"
+spec:
+  # The GPU Operator CSV supports only OwnNamespace and SingleNamespace
+  # install modes, so the group must target its own namespace.
+  targetNamespaces:
+    - "{{ .Release.Namespace }}"
+  upgradeStrategy: Default

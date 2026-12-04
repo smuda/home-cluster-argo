@@ -1,0 +1,12 @@
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: openshift-nfd
+  namespace: "{{ .Release.Namespace }}"
+spec:
+  # The NFD CSV supports only OwnNamespace and SingleNamespace install
+  # modes, so the group must target its own namespace (an empty spec
+  # means AllNamespaces and the install fails).
+  targetNamespaces:
+    - "{{ .Release.Namespace }}"
+  upgradeStrategy: Default

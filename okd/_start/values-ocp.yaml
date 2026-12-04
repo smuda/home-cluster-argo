@@ -2,3 +2,12 @@ argo:
   common:
     valueFiles:
       - values-ocp.yaml
+
+openshiftAi:
+  use: true
+openshiftAiNodeFeatureDiscovery:
+  use: true
+openshiftAiInference:
+  use: true
+openshiftAiNvidiaGpuOperator:
+  use: true

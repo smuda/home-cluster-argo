@@ -1,0 +1,28 @@
+cpu:
+  defaults:
+    # 4 CPUs: no OCP node has 6 CPUs free. Request = limit keeps
+    # Guaranteed QoS. Memory comes from values.yaml. See
+    # "Predictor on control-plane nodes" in
+    # okd/openshift-ai/docs/inference.md.
+    resources:
+      requests:
+        cpu: "4"
+      limits:
+        cpu: "4"
+    # The masters have the free CPU the workers lack. Allows the
+    # masters, does not force them (the affinity below prefers
+    # workers). See docs/inference.md.
+    tolerations:
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+        effect: NoSchedule
+    # Prefer workers, allow the control plane as the fallback. Preferred,
+    # not required, so the pod still schedules when no worker fits.
+    affinity:
+      nodeAffinity:
+        preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            preference:
+              matchExpressions:
+                - key: node-role.kubernetes.io/master
+                  operator: DoesNotExist

@@ -1,0 +1,22 @@
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: rhods-operator
+  namespace: "{{ .Release.Namespace }}"
+spec:
+  channel: eus-3.5
+  installPlanApproval: Automatic
+  name: rhods-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  # No startingCSV on purpose: OLM installs the head of the eus-3.5
+  # channel. A pinned CSV goes stale and adds upgrade hops, and once the
+  # catalog prunes it a fresh bootstrap cannot resolve the Subscription.
+  # EUS bumps (eus-3.5 -> eus-3.x) are manual edits of `channel`.
+  config:
+    env:
+      # Any value except "false" stops the operator from creating its own
+      # default-dsci (with monitoring Managed). Git owns DSCI instead, see
+      # okd/openshift-ai-config.
+      - name: DISABLE_DSC_CONFIG
+        value: "true"

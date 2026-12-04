@@ -1,0 +1,68 @@
+{{ if .Values.openshiftAiInference.use }}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: okd-openshift-ai-inference
+  namespace: {{ .Values.argo.common.apps_namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "20"
+{{- if .Values.argo.common.finalizers }}
+  finalizers: {{ .Values.argo.common.finalizers | toYaml | nindent 4 }}
+{{- end }}
+spec:
+  destination:
+    namespace: {{ .Values.openshiftAiInference.namespace }}
+    server: https://kubernetes.default.svc
+  project: openshift-ai
+  source:
+    helm:
+      version: v3
+      releaseName: okd-openshift-ai-inference
+      {{- if .Values.argo.common.valueFiles }}
+      valueFiles:
+        {{- .Values.argo.common.valueFiles | toYaml | nindent 8 }}
+        {{ with .Values.argo.common.additionalValueFiles }}
+        {{ . | toYaml | nindent 8 }}
+        {{ end }}
+      {{- end }}
+    path: okd/openshift-ai-inference/
+    repoURL: https://github.com/smuda/home-cluster-argo.git
+    targetRevision: {{ .Values.argo.common.target_revision }}
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    automated:
+      prune: true
+      selfHeal: true
+    # The chart guards the KServe CRs on .Capabilities.APIVersions, so a
+    # missing CRD does not render and cannot fail the sync. The retry
+    # covers failures that do happen, for example the KServe webhook not
+    # yet serving. The PostSync smoke check relies on the same retry: a
+    # failed hook fails the sync and the retry reruns it. Backoff 30s,
+    # 1m, 2m, 4m, 5m, ... up to 10 times.
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+    {{- if .Values.argo.common.enableLabelManagement }}
+    managedNamespaceMetadata:
+      labels: # The labels to set on the application namespace
+        # Disable OpenShift SCC label-sync so the PodSecurity levels below
+        # are authoritative.
+        security.openshift.io/scc.podSecurityLabelSync: "false"
+        pod-security.kubernetes.io/audit: {{ .Values.openshiftAiInference.podSecurityLevel }}
+        pod-security.kubernetes.io/enforce: {{ .Values.openshiftAiInference.podSecurityLevel }}
+        pod-security.kubernetes.io/warn: {{ .Values.openshiftAiInference.podSecurityLevel }}
+        # Shows the namespace in the OpenShift AI dashboard.
+        opendatahub.io/dashboard: "true"
+        # RawDeployment InferenceServices only, no ModelMesh.
+        modelmesh-enabled: "false"
+        # Never add a control-plane label: the KServe pod webhook skips
+        # namespaces that carry it.
+      annotations:
+        openshift.io/display-name: OpenShift AI inference
+    {{- end }}
+{{ end }}

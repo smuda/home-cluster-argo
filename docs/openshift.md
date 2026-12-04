@@ -25,21 +25,51 @@ Operator** instead:
 `okd/_start/` fans out to OpenShift-only components, each gated by a
 `use` flag in `okd/_start/values.yaml`:
 
-| Component                          | Purpose                                  |
-| ---------------------------------- | ---------------------------------------- |
-| `openshift-gitops-operator`        | Installs Argo CD via OLM.                |
-| `operator-catalog-sources`         | Extra OLM catalog sources.               |
-| `compliance-operator` (+ config)   | CIS/compliance scanning.                 |
-| `csr-auto-approver`                | Auto-approves kubelet serving CSRs.      |
-| `keda` (+ config)                  | Event-driven autoscaling.                |
-| `machine-configs` / `machine-pre-configs` | Node-level `MachineConfig`s.      |
-| `open-data-hub-operator`           | Open Data Hub / AI platform operator.    |
-| `openshift-vertical-pod-autoscaler`| VPA operator.                            |
-| `patch-operator`                   | Applies post-install patches to cluster objects. |
-| `garbage-collector`                | Cleans up orphaned resources.            |
+| Component                                        | Purpose                                                |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| `openshift-gitops-operator`                      | Installs Argo CD via OLM.                              |
+| `operator-catalog-sources`                       | Extra OLM catalog sources.                             |
+| `compliance-operator` (+ config)                 | CIS/compliance scanning.                               |
+| `csr-auto-approver`                              | Auto-approves kubelet serving CSRs.                    |
+| `keda` (+ config)                                | Event-driven autoscaling.                              |
+| `machine-configs` / `machine-pre-configs`        | Node-level `MachineConfig`s.                           |
+| `open-data-hub-operator`                         | Community ODH operator; off everywhere.                |
+| `openshift-ai` (+ config)                        | Red Hat OpenShift AI 3.5 (OCP only).                   |
+| `openshift-vertical-pod-autoscaler`              | VPA operator.                                          |
+| `openshift-ai-node-feature-discovery` (+ config) | NFD operator and CR (OCP only); see the NFD doc below. |
+| `openshift-ai-nvidia-gpu-operator` (+ config)    | NVIDIA GPU Operator (OCP only); see gpu.md below.      |
+| `openshift-ai-inference`                         | Granite model on vLLM with a smoke check (OCP only).   |
+| `patch-operator`                                 | Applies post-install patches to cluster objects.       |
+| `garbage-collector`                              | Cleans up orphaned resources.                          |
 
 Components are configured through OLM `Subscription`/`OperatorGroup`
 resources and operator-specific CRs, rather than plain Deployments.
+
+The OpenShift AI docs referenced above:
+
+- NFD: [node-feature-discovery.md](../okd/openshift-ai/docs/node-feature-discovery.md)
+- GPU operator: [gpu.md](../okd/openshift-ai/docs/gpu.md)
+- Inference: [inference.md](../okd/openshift-ai/docs/inference.md)
+
+### OpenShift AI
+
+`openshiftAi` is on in `okd/_start/values-ocp.yaml` only, as are the
+NFD, GPU operator and inference flags. Its seven Applications (see the
+table in `okd/openshift-ai/README.md`, for example `okd-openshift-ai`
+and `okd-openshift-ai-config`) use the Argo CD project `openshift-ai`
+(`okd/_start/templates/openshift-ai-appProject.yaml`) because the `okd`
+project allows only `openshift-*` and `okd-*` namespaces. The project
+is rendered when any OpenShift AI flag is on. Each `-config`
+Application sets `syncPolicy.retry` (CRDs do not exist on a first
+sync) and follows its parent's `use`. The DataScienceCluster,
+DSCInitialization, Auth and ClusterPolicy carry
+`Prune=false,Delete=false`: turning the parent `use` off leaves them in
+the cluster, and removing them is a manual `oc delete`. Delete the
+DataScienceCluster and DSCInitialization (or the operator) before
+Auth: while the operator runs, deleting Auth makes it recreate an
+open Auth (`allowedGroups: [system:authenticated]`;
+`okd/openshift-ai/README.md`, Auth).
+Settings and reasons: `okd/openshift-ai/README.md`.
 
 ## SCC and Pod Security
 

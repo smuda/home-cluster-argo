@@ -27,25 +27,25 @@ the ingress CA to a `mktemp` file; row 7 reuses it and removes it.
 
 ## Summary
 
-| #   | Check                                          | Expected              |
-| --- | ---------------------------------------------- | --------------------- |
-| 1   | Smoke Job passed on first sync                 | `OK` in reply         |
-| 2   | Pull secret covers `registry.redhat.io/rhai/`  | no `ErrImagePull`     |
-| 3   | First modelcar pull time (events)              | learned               |
-| 4   | `Recreate` + 15m `startupProbe`, first install | 0 restarts            |
-| 5   | 8080 via `oc run --rm` in ns; pod Ready        | timeout; Ready        |
-| 6   | Router trusts service CA (laptop, Route)       | 200, not 503          |
-| 7   | No token / `default` SA / client token         | 401 / 403 / 200       |
-| 8   | ISVC `get` in `view` / `edit` / `admin`        | learned               |
-| 9   | 3.5 docs "not protected" line vs code          | from row 7            |
-| 10  | GPU `-config` health                           | Healthy, `NoGPUNodes` |
-| 11  | `-config`: DSC, DSCI, GatewayConfig            | each Healthy          |
-| 12  | ISVC transient Degraded on create              | learned               |
-| 13  | worker2 NFD `cpu-cpuid.*` labels               | learned               |
-| 14  | `pip show vllm`; KV cache log line             | `4.00` GiB            |
-| 15  | `memory.peak` after rows 6-7                   | under `15Gi`          |
-| 16  | vLLM `Avg ... throughput` log line             | learned               |
-| 17  | First Dependabot run on Red Hat registry       | no auth error         |
+| #   | Check                                          | Expected                 |
+| --- | ---------------------------------------------- | ------------------------ |
+| 1   | Smoke Job passed on first sync                 | `OK` in reply            |
+| 2   | Pull secret covers `registry.redhat.io/rhai/`  | no `ErrImagePull`        |
+| 3   | First modelcar pull time (events)              | learned                  |
+| 4   | `Recreate` + 15m `startupProbe`, first install | 0 restarts               |
+| 5   | 8080 via `oc run --rm` in ns; pod Ready        | timeout; Ready           |
+| 6   | Router trusts service CA (laptop, Route)       | 200, not 503             |
+| 7   | No token / `default` SA / client token         | 401 / 403 / 200          |
+| 8   | ISVC `get` in `view` / `edit` / `admin`        | learned                  |
+| 9   | 3.5 docs "not protected" line vs code          | from row 7               |
+| 10  | GPU `-config` health                           | Healthy, `NoGPUNodes`    |
+| 11  | `-config`: DSC, DSCI, GatewayConfig            | each Healthy             |
+| 12  | ISVC transient Degraded on create              | learned                  |
+| 13  | worker2 NFD `cpu-cpuid.*` labels               | learned                  |
+| 14  | `pip show vllm`; KV cache log line             | `4.00` GiB               |
+| 15  | `memory.peak` after rows 6-7                   | under `15Gi`             |
+| 16  | vLLM `Avg ... throughput` log line             | 9.1-10.8 / 3.1-3.3 tok/s |
+| 17  | First Dependabot run on Red Hat registry       | no auth error            |
 
 Row 15 expects under `15Gi`, the predictor memory limit.
 
@@ -373,8 +373,11 @@ oc -n okd-openshift-ai-inference get pod \
 
 ### 16. vLLM throughput log line
 
-Expected: learned. vLLM logs `Avg prompt throughput` and `Avg
-generation throughput` about every 10 seconds while it handles
+Measured on 2026-12-04 with 4 CPUs: prefill 9.1 to 10.8 tokens/s and
+decode 3.1 to 3.3 tokens/s, for prompts of 1011 and 4146 tokens. The
+table is in the Measured performance section of
+[inference.md](inference.md). vLLM logs `Avg prompt throughput` and
+`Avg generation throughput` about every 10 seconds while it handles
 requests. Send requests (row 7) and read the line.
 
 ```shell

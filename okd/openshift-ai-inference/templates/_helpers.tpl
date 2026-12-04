@@ -126,6 +126,12 @@ The name limit is 51 so that <name>-smoke-check stays within 63.
 {{- fail (printf "%s.dtype must be one of auto, half, float16, bfloat16, float, float32" $path) }}
 {{- end }}
 {{- end }}
+{{- $mns := (include "inference.settings" . | fromYaml).maxNumSeqs }}
+{{- if not (kindIs "invalid" $mns) }}
+{{- if not (include "inference.positiveInt" $mns) }}
+{{- fail (printf "%s.maxNumSeqs must be a positive integer" $path) }}
+{{- end }}
+{{- end }}
 {{- $tcp := (include "inference.settings" . | fromYaml).toolCallParser }}
 {{- if not (kindIs "invalid" $tcp) }}
 {{- if not (and (kindIs "string" $tcp) (or (not $tcp) (regexMatch "^[a-z0-9_-]+$" $tcp))) }}

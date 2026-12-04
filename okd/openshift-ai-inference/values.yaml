@@ -56,9 +56,14 @@ cpu:
   # this map and keeps the instances.
   instances:
     granite-3-2-2b-instruct:
-      # 20480 tokens of KV cache (80 KiB each) fit in kvCacheSpace and
-      # leave room for an agent's system prompt and tool definitions.
-      maxModelLen: 20480
+      # The Route times out when the first token takes over 300 s and
+      # prefill runs at about 10 tokens/s on this CPU, so a prompt
+      # above about 2700 tokens fails through the Route. 4096 tokens
+      # cover that limit plus the output.
+      maxModelLen: 4096
+      # The 4 CPUs give the same total throughput however many
+      # requests run, so more than 2 in parallel only split it.
+      maxNumSeqs: 2
       # vLLM's parser for Granite 3.x tool calls.
       toolCallParser: granite
       model:
@@ -102,9 +107,12 @@ alerts:
   enabled: true
   # Fraction (0-1] of the KV cache in use.
   kvCacheUsage: 0.9
-  # p95 time to first token. A CPU predictor needs minutes for a
-  # prompt near maxModelLen, so the default is generous.
-  timeToFirstTokenSeconds: 120
+  # p95 time to first token. vLLM's histogram has buckets at 80, 160
+  # and 640 s, so 160 fires when more than 5% of first tokens in 15m
+  # took over 160 s, held for 15m. Requests cut off before their first
+  # token (for example by the router at routeTimeout) are not counted
+  # in vLLM's request counters or this histogram.
+  timeToFirstTokenSeconds: 160
 
 # PostSync smoke check: okd/openshift-ai/docs/inference.md.
 smokeCheck:

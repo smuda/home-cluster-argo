@@ -102,8 +102,8 @@ Every other key under an instance is a setting with the same name as
 in the type's `defaults`: `maxModelLen`, `dtype`, `kvCacheSpace`,
 `resources`, `tolerations`, `affinity` and the three probes for cpu;
 `resources`, `tolerations`, `affinity` and the three probes for cuda.
-Both types also take the optional `toolCallParser`, which has no
-default.
+Both types also take the optional `toolCallParser` and `maxNumSeqs`,
+which have no default.
 The effective settings are the type's `defaults` merged with the
 instance, the instance winning. Maps merge deeply, so an instance can
 override `resources.limits.cpu` alone. Lists replace, so an instance
@@ -159,7 +159,13 @@ instances with null").
 other args; when it is absent or empty, neither flag is passed and the
 model does not call tools. The granite instance sets `granite`. The
 cuda InferenceService renders its `args` block when the served name
-differs from the instance name or `toolCallParser` is set.
+differs from the instance name, `toolCallParser` is set or
+`maxNumSeqs` is set.
+
+`maxNumSeqs` is a positive integer. When it is set, the
+InferenceService passes `--max-num-seqs=<value>` after the served-name
+arg and before the tool-call flags; when it is absent, vLLM's default
+applies. The granite instance sets 2.
 
 The rules live in `templates/_helpers.tpl`. `templates/validate.yaml`
 and the InferenceService and smoke Job templates include them, and
@@ -176,6 +182,8 @@ they fail the render, naming the key path, when:
 - a cpu instance's effective `maxModelLen` or `kvCacheSpace` is not a
   positive integer, or its `dtype` is not one of `auto`, `half`,
   `float16`, `bfloat16`, `float`, `float32`;
+- an instance's effective `maxNumSeqs` is set and is not a positive
+  integer;
 - an instance's effective `toolCallParser` is set and is not a string
   matching `^[a-z0-9_-]+$`;
 - `<type>.instances` is set and is not a map;
@@ -250,7 +258,8 @@ the OCP values in `values-ocp.yaml`.
 | storageUri                                     | `oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce...706117` | Modelcar image, tag `3.0` in the catalog, pinned by manifest list digest (all four architectures). Needs the cluster pull secret for registry.redhat.io.                                      |
 | CPU request = limit                            | 4 on OCP (base 6)                                                                                  | vLLM threads follow the CPU limit; equal values give Guaranteed QoS. The base value is 6; `values-ocp.yaml` sets 4 because no OCP node has 6 CPUs free. Expect slower generation than with 6. |
 | memory request = limit                         | 15Gi                                                                                               | About 5 GiB of BF16 weights plus 4 GiB KV cache plus headroom. Measured on OCP on 2026-11-30: 10949Mi, which leaves about 4Gi spare.                                                          |
-| `--max-model-len`                              | 20480 (default 8192)                                                                               | Bounds KV cache use. The granite instance sets 20480 so an agent's system prompt and tool definitions fit: 80 KiB per token, so 1.6 GiB of the 4 GiB cache.                                   |
+| `--max-model-len`                              | The granite instance sets 4096 (default 8192)                                                      | Bounds KV cache use. Prefill runs at about 10 tokens/s, so prompts above about 2700 tokens miss the Route's 300 s limit. 4096 adds room for output: 320 MiB of cache at 80 KiB per token.     |
+| `--max-num-seqs`                               | 2 (from `maxNumSeqs`)                                                                              | Caps the requests vLLM runs in parallel. On 4 CPUs more parallel requests only split the same throughput, so the granite instance sets 2. Unset, vLLM uses its default.                       |
 | `--enable-auto-tool-choice`                    | set when `toolCallParser` is set                                                                   | Lets the model answer with tool calls; vLLM loads the parser only when this flag is present. Source: vLLM tool-calling docs.                                                                  |
 | `--tool-call-parser`                           | granite                                                                                            | Parser for Granite 3.x tool calls, from `toolCallParser`. Source: vLLM tool-calling docs; the parser ships in the 3.5 CPU image.                                                              |
 | `--dtype`                                      | bfloat16                                                                                           | The checkpoint's native type.                                                                                                                                                                 |
@@ -284,6 +293,27 @@ the catalog.
 Granite is "Validated on RHOAI 3.4.2" in the catalog
 (`validated_text: Validated on RHOAI: 3.4.2 / RHAIIS: 3.5.0`), not on
 3.5.
+
+### Measured performance
+
+Measured on 2026-12-04 on worker2 for `granite-3-2-2b-instruct` with
+4 CPUs, dtype bfloat16, a 4 GiB KV cache and vLLM 0.24.0+rhaiv.17. The
+node reports Intel CPU family 6 model 166 (NFD labels) with AVX2 and
+no AVX-512, AVX512_BF16 or AMX. The requests were streaming chat
+completions at temperature 0, sent one at a time to `localhost:8080`
+inside the predictor pod.
+
+| Prompt tokens | Time to first token | Prefill          | Decode       |
+| ------------- | ------------------- | ---------------- | ------------ |
+| 1011          | 93.5 s              | 10.8 tokens/s    | 3.3 tokens/s |
+| 4146          | 456 s               | 9.1 tokens/s     | 3.1 tokens/s |
+| about 10000   | over 20 min         | under 8 tokens/s | none         |
+
+The router timeout (`routeTimeout`, 5m) counts idle time. A streamed
+response keeps the connection open once tokens flow, but the first
+token must arrive within 300 s, so a prompt above about 2700 tokens
+fails through the Route. Callers inside the cluster are not bound by
+the Route. The smoke check, for example, has its own 120 s limit.
 
 ## Access
 
@@ -384,18 +414,18 @@ the platform Alertmanager. All four are `severity: warning`. The
 `openshift-ai` AppProject lists PrometheusRule in its
 namespaceResourceWhitelist.
 
-| Alert                      | Fires when                                                                                        | For | Why                                                                                                                                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| InferenceMetricsDown       | Per instance, no `up == 1` series for job `<instance>-metrics`.                                   | 20m | The startupProbe allows up to 15m after the container starts; the old pod's termination and the image pulls come on top, so a normal rollout does not fire. The rest are blind without the target. |
-| InferenceRequestsQueued    | `vllm:num_requests_waiting` is above 0.                                                           | 10m | Requests wait when the scheduler cannot admit them (KV cache, maximum number of sequences or per-step token budget). A short wait is normal; waiting for 10m means callers queue.                  |
-| InferenceKVCacheNearlyFull | `vllm:kv_cache_usage_perc` is above `alerts.kvCacheUsage`.                                        | 10m | A full KV cache stalls new requests.                                                                                                                                                               |
-| InferenceSlowFirstToken    | The p95 of `vllm:time_to_first_token_seconds` over 15m is above `alerts.timeToFirstTokenSeconds`. | 15m | Callers wait too long for the first token. With no traffic the rate is 0 and `histogram_quantile` returns NaN, so the comparison is false and it does not fire when idle.                          |
+| Alert                      | Fires when                                                                                        | For | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| InferenceMetricsDown       | Per instance, no `up == 1` series for job `<instance>-metrics`.                                   | 20m | The startupProbe allows up to 15m after the container starts; the old pod's termination and the image pulls come on top, so a normal rollout does not fire. The rest are blind without the target.                                                                                                                                                                                                                                                           |
+| InferenceRequestsQueued    | `vllm:num_requests_waiting` is above 0.                                                           | 10m | Requests wait when the scheduler cannot admit them (KV cache, maximum number of sequences or per-step token budget). A short wait is normal; waiting for 10m means callers queue.                                                                                                                                                                                                                                                                            |
+| InferenceKVCacheNearlyFull | `vllm:kv_cache_usage_perc` is above `alerts.kvCacheUsage`.                                        | 10m | A full KV cache stalls new requests.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| InferenceSlowFirstToken    | The p95 of `vllm:time_to_first_token_seconds` over 15m is above `alerts.timeToFirstTokenSeconds`. | 15m | Callers wait too long for the first token. The histogram has buckets at 80, 160 and 640 s, so a threshold of 160 fires when more than 5% of first tokens in 15m took over 160 s. Requests cut off before their first token, for example by the router at 300 s, are not counted in vLLM's request counters or this histogram. With no traffic the rate is 0 and `histogram_quantile` returns NaN, so the comparison is false and it does not fire when idle. |
 
-| Setting                        | Value | What and why                                                                                                                         |
-| ------------------------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| alerts.enabled                 | true  | Renders the PrometheusRule.                                                                                                          |
-| alerts.kvCacheUsage            | 0.9   | Fraction (0-1] of the KV cache in use. A number with 0 < x <= 1; the render fails otherwise.                                         |
-| alerts.timeToFirstTokenSeconds | 120   | p95 time to first token. A CPU predictor needs minutes for a prompt near maxModelLen, so the default is generous. A positive number. |
+| Setting                        | Value | What and why                                                                                                                                                                                                                                                               |
+| ------------------------------ | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| alerts.enabled                 | true  | Renders the PrometheusRule.                                                                                                                                                                                                                                                |
+| alerts.kvCacheUsage            | 0.9   | Fraction (0-1] of the KV cache in use. A number with 0 < x <= 1; the render fails otherwise.                                                                                                                                                                               |
+| alerts.timeToFirstTokenSeconds | 160   | p95 time to first token. The histogram has buckets at 80, 160 and 640 s, so 160 fires when more than 5% of first tokens in 15m took over 160 s. Requests cut off before their first token are not counted in vLLM's request counters or this histogram. A positive number. |
 
 ## Smoke check
 
@@ -573,12 +603,18 @@ every process it starts (shell commands, MCP servers, plugins) inherit
 `OCP_INFERENCE_TOKEN_DURATION`.
 
 The config declares the `ocp` provider with the granite model, tool
-calling on and a context of 20480 tokens, the instance's
-`maxModelLen`. It holds no host, token or CA. It sets opencode to ask
-before shell commands, file edits and web fetches, because the model's
-tool calls run with the user's `oc` login and files; reads are allowed.
+calling on and a context of 20480 tokens, larger than the CPU
+instance's `maxModelLen`. It holds no host, token or CA. It sets
+opencode to ask before shell commands, file edits and web fetches,
+because the model's tool calls run with the user's `oc` login and
+files; reads are allowed.
 The caveat above about a custom default router certificate applies to
 the CA. The model runs on CPU, so answers are slow.
+
+The CPU granite instance (`maxModelLen` 4096, about 10 tokens/s
+prefill) cannot serve opencode's prompt: vLLM rejects a request over
+4096 tokens with HTTP 400, and a shorter one exceeds the router
+timeout above about 2700 tokens.
 
 Two things widen what opencode trusts:
 

@@ -1,0 +1,87 @@
+suite: CRD gating
+# No suite-level capabilities: each test adds only the APIs it names.
+release:
+  name: cfg
+  namespace: okd-openshift-ai
+templates:
+  - templates/auth.yaml
+  - templates/dsci.yaml
+  - templates/dsc.yaml
+  - templates/gatewayconfig.yaml
+  - templates/odhdashboardconfig.yaml
+tests:
+  - it: renders none of the five objects without their APIs
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/auth.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dsci.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dsc.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/gatewayconfig.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/odhdashboardconfig.yaml
+
+  - it: renders Auth only when the Auth API exists
+    capabilities:
+      apiVersions:
+        - services.platform.opendatahub.io/v1alpha1/Auth
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/auth.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/gatewayconfig.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dsci.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dsc.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/odhdashboardconfig.yaml
+
+  - it: renders GatewayConfig only when the GatewayConfig API exists
+    capabilities:
+      apiVersions:
+        - services.platform.opendatahub.io/v1alpha1/GatewayConfig
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/gatewayconfig.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/auth.yaml
+
+  - it: renders DSCInitialization, DataScienceCluster and OdhDashboardConfig only with their own APIs
+    capabilities:
+      apiVersions:
+        - dscinitialization.opendatahub.io/v2/DSCInitialization
+        - opendatahub.io/v1alpha/OdhDashboardConfig
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/dsci.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/odhdashboardconfig.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dsc.yaml
+
+  - it: renders DataScienceCluster when its v2 API exists
+    capabilities:
+      apiVersions:
+        - datasciencecluster.opendatahub.io/v2/DataScienceCluster
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/dsc.yaml

@@ -1,0 +1,80 @@
+suite: accepted values
+# Values at the edge of what validation allows still render, intact.
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+capabilities:
+  apiVersions:
+    - serving.kserve.io/v1beta1/InferenceService
+templates:
+  - templates/cpu/inferenceservice.yaml
+set:
+  cpu.instances.granite-3-2-2b-instruct: null
+  cpu.instances.alpha.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+tests:
+  - it: accepts every documented dtype
+    set:
+      cpu.instances.alpha.dtype: float16
+    asserts:
+      - equal:
+          path: spec.predictor.model.args[1]
+          value: --dtype=float16
+
+  - it: accepts a digit string for maxNumSeqs
+    set:
+      cpu.instances.alpha.maxNumSeqs: "2"
+    asserts:
+      - equal:
+          path: spec.predictor.model.args[2]
+          value: --max-num-seqs=2
+
+  - it: accepts the characters of a tool call parser name
+    set:
+      cpu.instances.alpha.toolCallParser: llama3_json
+    asserts:
+      - equal:
+          path: spec.predictor.model.args[3]
+          value: --tool-call-parser=llama3_json
+
+  - it: renders no tool flags for an empty toolCallParser
+    set:
+      cpu.instances.alpha.toolCallParser: ""
+    asserts:
+      - lengthEqual:
+          path: spec.predictor.model.args
+          count: 2
+
+  - it: applies a toolCallParser from cpu.defaults to an instance without its own, which can override it
+    set:
+      cpu.defaults.toolCallParser: pythonic
+      cpu.instances.beta.toolCallParser: hermes
+      cpu.instances.beta.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: spec.predictor.model.args[3]
+          value: --tool-call-parser=pythonic
+        documentSelector:
+          path: metadata.name
+          value: alpha
+      - equal:
+          path: spec.predictor.model.args[3]
+          value: --tool-call-parser=hermes
+        documentSelector:
+          path: metadata.name
+          value: beta
+
+  - it: accepts a registry with a port in the storageUri
+    set:
+      cpu.instances.alpha.model.storageUri: oci://registry.example.com:5000/a/b/c.d-e_f@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: spec.predictor.model.storageUri
+          value: oci://registry.example.com:5000/a/b/c.d-e_f@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+  - it: accepts a mixed-case served name with dots and underscores
+    set:
+      cpu.instances.alpha.model.name: Mixed_Case-1.2
+    asserts:
+      - equal:
+          path: spec.predictor.model.args[2]
+          value: --served-model-name=Mixed_Case-1.2

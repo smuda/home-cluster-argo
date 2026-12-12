@@ -73,14 +73,17 @@ and OCP — selected by Helm value files, not branches.
 ```shell
 helm dependency build <chart-dir>     # materialise deps
 helm lint <chart-dir>                 # CI lints every Chart.yaml on PRs
+helm unittest <chart-dir>             # CI runs it on charts with tests/
 helm template -f <chart-dir>/values-<type>.yaml <chart-dir>   # inspect render
 make start-kind                       # full end-to-end test on kind (tracks your branch)
 ```
 
 CI (`.github/workflows/lint-test.yaml`) runs `helm dependency build` +
-`helm lint` over every chart. Per the global testing policy, make sure
-the kind bootstrap still comes up green before committing changes that
-touch the bootstrap chain.
+`helm lint` over every chart, `helm unittest` over every chart with a
+`tests/` directory, and `hack/opencode-ocp_test.sh` (run it with
+`bash hack/opencode-ocp_test.sh`). Per the global testing policy, make
+sure the kind bootstrap still comes up green before committing changes
+that touch the bootstrap chain.
 
 ## Conventions
 

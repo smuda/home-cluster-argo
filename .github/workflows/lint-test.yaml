@@ -2,6 +2,11 @@ name: Lint and Test Charts
 
 on: pull_request
 
+# The job runs scripts from the PR, so the token is read-only whatever
+# the repository default, and checkout does not leave it in .git/config.
+permissions:
+  contents: read
+
 jobs:
   lint-test:
     runs-on: ubuntu-latest
@@ -10,11 +15,15 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
+      # The same Helm version Argo CD's repo-server renders with. Helm
+      # 3.16 cannot load helm-unittest 1.1.0 or later, whose plugin.yaml
+      # has a platformHooks key.
       - name: Set up Helm
         uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
-          version: v3.16.0
+          version: v4.2.4
 
       # Committed Chart.lock files pin dependencies by digest, but
       # `helm dependency build` resolves them against registered repos,
@@ -39,6 +48,45 @@ jobs:
             echo "Linting $CHART_DIR"
             helm lint $CHART_DIR
           done <<< "$CHART_DIRS"
+
+      # The release tarball holds plugin.yaml and the untt binary. Its
+      # declared install hooks run only on `helm plugin install` or
+      # `update`, and their script is not shipped, so it is unpacked
+      # straight into the plugin dir after a sha256 check against a pin
+      # kept here. `helm plugin install` would fetch the checksum from
+      # the release it verifies.
+      - name: Install helm-unittest
+        env:
+          UNITTEST_VERSION: 1.3.0
+          UNITTEST_SHA256: 086174ce86e866266a70d1144764a8eac7dc04b9825141df09df0900773b040a
+        run: |
+          TARBALL="helm-unittest-linux-amd64-${UNITTEST_VERSION}.tgz"
+          curl -fsSL --proto '=https' -o "$RUNNER_TEMP/$TARBALL" \
+            "https://github.com/helm-unittest/helm-unittest/releases/download/v${UNITTEST_VERSION}/${TARBALL}"
+          echo "${UNITTEST_SHA256}  $RUNNER_TEMP/$TARBALL" | sha256sum -c -
+          PLUGIN_DIR="$(helm env HELM_PLUGINS)/unittest"
+          mkdir -p "$PLUGIN_DIR"
+          tar -xzf "$RUNNER_TEMP/$TARBALL" -C "$PLUGIN_DIR"
+          helm unittest --help >/dev/null
+
+      - name: Run chart unit tests
+        run: |
+          TEST_CHARTS=()
+          while IFS= read -r CHART_DIR; do
+            if [ -d "$CHART_DIR/tests" ]; then
+              TEST_CHARTS+=("$CHART_DIR")
+            fi
+          done < <(find . -name Chart.yaml -exec dirname {} \; | sort)
+          if [ "${#TEST_CHARTS[@]}" -eq 0 ]; then
+            echo "No chart with a tests/ directory found" >&2
+            exit 1
+          fi
+          helm unittest "${TEST_CHARTS[@]}"
+
+      - name: Check the opencode launcher
+        run: |
+          shellcheck hack/opencode-ocp.sh hack/opencode-ocp_test.sh
+          bash hack/opencode-ocp_test.sh
 
 #      - name: Create kind cluster
 #        uses: helm/kind-action@v1.4.0

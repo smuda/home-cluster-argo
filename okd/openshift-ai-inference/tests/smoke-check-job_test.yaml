@@ -1,0 +1,113 @@
+suite: smoke check Job
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+capabilities:
+  apiVersions:
+    - serving.kserve.io/v1beta1/InferenceService
+templates:
+  - templates/smoke-check-job.yaml
+tests:
+  - it: runs as a PostSync hook as the client ServiceAccount
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: granite-3-2-2b-instruct-smoke-check
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/hook: PostSync
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: granite-3-2-2b-instruct-client
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+
+  - it: asks the instance's predictor Service with the served model name
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: MODEL
+              value: granite-3-2-2b-instruct
+            - name: URL
+              value: https://granite-3-2-2b-instruct-predictor.okd-openshift-ai-inference.svc:8443/v1/chat/completions
+
+  - it: sends the served model name as MODEL, and the instance name in the URL
+    set:
+      cpu.instances.granite-3-2-2b-instruct.model.name: friendly-name
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[0].value
+          value: friendly-name
+      - equal:
+          path: spec.template.spec.containers[0].env[1].value
+          value: https://granite-3-2-2b-instruct-predictor.okd-openshift-ai-inference.svc:8443/v1/chat/completions
+
+  - it: runs the script from scripts/smoke-check.sh
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command[0]
+          value: /bin/bash
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'SA=/var/run/secrets/kubernetes.io/serviceaccount'
+
+  - it: runs the container unprivileged with the configured image
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.access.redhat.com/ubi9/ubi:9.9
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: ALL
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext.privileged
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext.capabilities.add
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+
+  - it: renders one Job per instance across cpu and cuda
+    set:
+      cpu.instances.alpha.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      cuda.instances.gpu1.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: gpu1-client
+        documentSelector:
+          path: metadata.name
+          value: gpu1-smoke-check
+      - equal:
+          path: spec.template.spec.containers[0].env[1].value
+          value: https://gpu1-predictor.okd-openshift-ai-inference.svc:8443/v1/chat/completions
+        documentSelector:
+          path: metadata.name
+          value: gpu1-smoke-check
+
+  - it: renders no Job when smokeCheck is disabled
+    set:
+      smokeCheck.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts a 51 character instance name, whose Job name is 63 characters
+    set:
+      cpu.instances.granite-3-2-2b-instruct: null
+      cpu.instances.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: metadata.name
+          value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-smoke-check

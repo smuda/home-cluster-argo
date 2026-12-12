@@ -1,0 +1,124 @@
+suite: predictor NetworkPolicies
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+templates:
+  - templates/networkpolicy.yaml
+tests:
+  - it: renders an ingress and an egress policy
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: inf-predictor-ingress
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: inf-predictor-egress
+        documentIndex: 1
+
+  - it: lets anyone reach the auth proxy on 8443 and only monitoring reach vLLM on 8080
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+      - equal:
+          path: spec.ingress
+          value:
+            - ports:
+                - port: 8443
+                  protocol: TCP
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      network.openshift.io/policy-group: monitoring
+              ports:
+                - port: 8080
+                  protocol: TCP
+
+  - it: limits egress to DNS and the API server
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Egress
+      - notExists:
+          path: spec.ingress
+      - equal:
+          path: spec.egress
+          value:
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: openshift-dns
+              ports:
+                - port: 53
+                  protocol: UDP
+                - port: 53
+                  protocol: TCP
+                - port: 5353
+                  protocol: UDP
+                - port: 5353
+                  protocol: TCP
+            - to:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: openshift-kube-apiserver
+                  podSelector:
+                    matchLabels:
+                      app: openshift-kube-apiserver
+              ports:
+                - port: 6443
+                  protocol: TCP
+
+  - it: selects the granite pods in both policies
+    asserts:
+      - equal:
+          path: spec.podSelector
+          value:
+            matchExpressions:
+              - key: serving.kserve.io/inferenceservice
+                operator: In
+                values:
+                  - granite-3-2-2b-instruct
+        documentIndex: 0
+      - equal:
+          path: spec.podSelector
+          value:
+            matchExpressions:
+              - key: serving.kserve.io/inferenceservice
+                operator: In
+                values:
+                  - granite-3-2-2b-instruct
+        documentIndex: 1
+
+  - it: selects every instance of both types, sorted, in both policies
+    set:
+      cpu.instances.zulu.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      cuda.instances.alpha.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: spec.podSelector.matchExpressions[0].values
+          value:
+            - alpha
+            - granite-3-2-2b-instruct
+            - zulu
+        documentIndex: 0
+      - equal:
+          path: spec.podSelector.matchExpressions[0].values
+          value:
+            - alpha
+            - granite-3-2-2b-instruct
+            - zulu
+        documentIndex: 1
+
+  - it: renders no policy when there is no instance
+    set:
+      cpu.instances: null
+    asserts:
+      - hasDocuments:
+          count: 0

@@ -118,10 +118,15 @@ Say you want to add an addon `foo` that wraps an upstream chart.
    ```shell
    helm dependency build cluster-addons/foo
    helm lint cluster-addons/foo
+   helm unittest cluster-addons/foo   # only if the chart has tests/
    ```
 
    CI (`.github/workflows/lint-test.yaml`) runs `helm dependency build`
-   + `helm lint` over **every** `Chart.yaml` on pull requests.
+   + `helm lint` over **every** `Chart.yaml` on pull requests. It also
+   runs `helm unittest` on every chart with a `tests/` directory
+   (needs the
+   [helm-unittest](https://github.com/helm-unittest/helm-unittest)
+   plugin) and the launcher test `hack/opencode-ocp_test.sh`.
 
 5. **Test on kind** with `make start-kind` (it tracks your branch), and
    confirm the Application syncs green in the Argo CD UI.

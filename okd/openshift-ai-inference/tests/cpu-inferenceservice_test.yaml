@@ -1,0 +1,290 @@
+suite: cpu InferenceService
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+capabilities:
+  apiVersions:
+    - serving.kserve.io/v1beta1/InferenceService
+templates:
+  - templates/cpu/inferenceservice.yaml
+tests:
+  - it: renders the granite instance with the exposed, authenticated Standard-mode shape
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: granite-3-2-2b-instruct
+      - equal:
+          path: metadata.labels["networking.kserve.io/visibility"]
+          value: exposed
+      - equal:
+          path: metadata.annotations
+          value:
+            serving.kserve.io/deploymentMode: Standard
+            security.opendatahub.io/enable-auth: "true"
+            haproxy.router.openshift.io/timeout: 5m
+      - equal:
+          path: spec.predictor.serviceAccountName
+          value: granite-3-2-2b-instruct-predictor
+      - equal:
+          path: spec.predictor.deploymentStrategy.type
+          value: Recreate
+      - equal:
+          path: spec.predictor.model.runtime
+          value: vllm-cpu-x86-runtime
+      - equal:
+          path: spec.predictor.model.storageUri
+          value: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
+
+  - it: routeTimeout reaches the router timeout annotation
+    set:
+      routeTimeout: 10m
+    asserts:
+      - equal:
+          path: metadata.annotations["haproxy.router.openshift.io/timeout"]
+          value: 10m
+
+  - it: passes the granite args in order
+    asserts:
+      - equal:
+          path: spec.predictor.model.args
+          value:
+            - --max-model-len=4096
+            - --dtype=bfloat16
+            - --max-num-seqs=2
+            - --enable-auto-tool-choice
+            - --tool-call-parser=granite
+
+  - it: puts the served name between dtype and max-num-seqs and the tool flags last
+    set:
+      cpu.instances.granite-3-2-2b-instruct.model.name: friendly
+      cpu.instances.granite-3-2-2b-instruct.toolCallParser: hermes
+    asserts:
+      - equal:
+          path: spec.predictor.model.args
+          value:
+            - --max-model-len=4096
+            - --dtype=bfloat16
+            - --served-model-name=friendly
+            - --max-num-seqs=2
+            - --enable-auto-tool-choice
+            - --tool-call-parser=hermes
+
+  - it: drops max-num-seqs and the tool flags when null
+    set:
+      cpu.instances.granite-3-2-2b-instruct.maxNumSeqs: null
+      cpu.instances.granite-3-2-2b-instruct.toolCallParser: null
+    asserts:
+      - equal:
+          path: spec.predictor.model.args
+          value:
+            - --max-model-len=4096
+            - --dtype=bfloat16
+
+  - it: adds no served name when model.name equals the instance name
+    set:
+      cpu.instances.granite-3-2-2b-instruct.model.name: granite-3-2-2b-instruct
+    asserts:
+      - lengthEqual:
+          path: spec.predictor.model.args
+          count: 5
+
+  - it: takes maxNumSeqs from cpu.defaults for an instance without its own, and keeps the granite override
+    set:
+      cpu.defaults.maxNumSeqs: 3
+      cpu.instances.alpha.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: spec.predictor.model.args
+          value:
+            - --max-model-len=8192
+            - --dtype=bfloat16
+            - --max-num-seqs=3
+        documentSelector:
+          path: metadata.name
+          value: alpha
+      - equal:
+          path: spec.predictor.model.args[2]
+          value: --max-num-seqs=2
+        documentSelector:
+          path: metadata.name
+          value: granite-3-2-2b-instruct
+
+  - it: renders a large maxModelLen as a plain integer, not an exponent
+    set:
+      cpu.instances.granite-3-2-2b-instruct.maxModelLen: 1048576
+    asserts:
+      - equal:
+          path: spec.predictor.model.args[0]
+          value: --max-model-len=1048576
+
+  - it: keeps a served name with a colon and a slash as one argument
+    set:
+      cpu.instances.granite-3-2-2b-instruct.model.name: org/model:v1.5
+    asserts:
+      - equal:
+          path: spec.predictor.model.args[2]
+          value: --served-model-name=org/model:v1.5
+      - lengthEqual:
+          path: spec.predictor.model.args
+          count: 6
+
+  - it: sets the offline and no-telemetry env, and the KV cache size as a string
+    asserts:
+      - equal:
+          path: spec.predictor.model.env
+          value:
+            - name: VLLM_CPU_KVCACHE_SPACE
+              value: "4"
+            - name: VLLM_NO_USAGE_STATS
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: TRANSFORMERS_OFFLINE
+              value: "1"
+
+  - it: uses the values.yaml resources, with no tolerations or affinity
+    asserts:
+      - equal:
+          path: spec.predictor.model.resources
+          value:
+            requests:
+              cpu: "6"
+              memory: 15Gi
+            limits:
+              cpu: "6"
+              memory: 15Gi
+      - notExists:
+          path: spec.predictor.tolerations
+      - notExists:
+          path: spec.predictor.affinity
+
+  - it: applies the values-ocp.yaml cpu, master toleration and worker-preferring affinity
+    values:
+      - ../values-ocp.yaml
+    asserts:
+      - equal:
+          path: spec.predictor.model.resources
+          value:
+            requests:
+              cpu: "4"
+              memory: 15Gi
+            limits:
+              cpu: "4"
+              memory: 15Gi
+      - equal:
+          path: spec.predictor.tolerations
+          value:
+            - key: node-role.kubernetes.io/master
+              operator: Exists
+              effect: NoSchedule
+      - equal:
+          path: spec.predictor.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].weight
+          value: 100
+      - equal:
+          path: spec.predictor.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].preference.matchExpressions[0]
+          value:
+            key: node-role.kubernetes.io/master
+            operator: DoesNotExist
+      - notExists:
+          path: spec.predictor.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution
+
+  - it: probes /health on 8080 with the default timings
+    asserts:
+      - equal:
+          path: spec.predictor.model.startupProbe
+          value:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            failureThreshold: 90
+            timeoutSeconds: 5
+      - equal:
+          path: spec.predictor.model.readinessProbe
+          value:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 5
+      - equal:
+          path: spec.predictor.model.livenessProbe
+          value:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 30
+            failureThreshold: 3
+            timeoutSeconds: 5
+
+  - it: merges defaults into several instances, the instance winning, and removes an instance with null
+    values:
+      - ../values-ocp.yaml
+    set:
+      cpu.instances.granite-3-2-2b-instruct: null
+      cpu.instances.alpha.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      cpu.instances.alpha.maxModelLen: 2048
+      cpu.instances.alpha.resources.requests.memory: 20Gi
+      cpu.instances.beta.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: spec.predictor.model.args
+          value:
+            - --max-model-len=2048
+            - --dtype=bfloat16
+        documentSelector:
+          path: metadata.name
+          value: alpha
+      - equal:
+          path: spec.predictor.model.resources
+          value:
+            requests:
+              cpu: "4"
+              memory: 20Gi
+            limits:
+              cpu: "4"
+              memory: 15Gi
+        documentSelector:
+          path: metadata.name
+          value: alpha
+      - equal:
+          path: spec.predictor.model.resources.requests.memory
+          value: 15Gi
+        documentSelector:
+          path: metadata.name
+          value: beta
+      - equal:
+          path: spec.predictor.tolerations[0].key
+          value: node-role.kubernetes.io/master
+        documentSelector:
+          path: metadata.name
+          value: beta
+
+  - it: merges an instance resource override into the values.yaml defaults when no overlay is loaded
+    set:
+      cpu.instances.granite-3-2-2b-instruct: null
+      cpu.instances.alpha.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      cpu.instances.alpha.resources.requests.memory: 20Gi
+    asserts:
+      - equal:
+          path: spec.predictor.model.resources
+          value:
+            requests:
+              cpu: "6"
+              memory: 20Gi
+            limits:
+              cpu: "6"
+              memory: 15Gi
+
+  - it: renders nothing when the type has no instances
+    set:
+      cpu.instances: null
+    asserts:
+      - hasDocuments:
+          count: 0

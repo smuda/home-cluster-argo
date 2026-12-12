@@ -1,0 +1,99 @@
+suite: cuda InferenceService
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+capabilities:
+  apiVersions:
+    - serving.kserve.io/v1beta1/InferenceService
+templates:
+  - templates/cuda/inferenceservice.yaml
+set:
+  cuda.instances.gpu1.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+tests:
+  - it: renders one InferenceService on the cuda runtime with a GPU limit and no CPU-only scheduling
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: gpu1
+      - equal:
+          path: metadata.labels["networking.kserve.io/visibility"]
+          value: exposed
+      - equal:
+          path: metadata.annotations["security.opendatahub.io/enable-auth"]
+          value: "true"
+      - equal:
+          path: metadata.annotations["serving.kserve.io/deploymentMode"]
+          value: Standard
+      - equal:
+          path: spec.predictor.serviceAccountName
+          value: gpu1-predictor
+      - equal:
+          path: spec.predictor.model.runtime
+          value: vllm-cuda-runtime
+      - equal:
+          path: spec.predictor.model.resources
+          value:
+            limits:
+              nvidia.com/gpu: "1"
+      - notExists:
+          path: spec.predictor.tolerations
+      - notExists:
+          path: spec.predictor.affinity
+
+  - it: sets the offline and no-telemetry env without the CPU KV cache size
+    asserts:
+      - equal:
+          path: spec.predictor.model.env
+          value:
+            - name: VLLM_NO_USAGE_STATS
+              value: "1"
+            - name: DO_NOT_TRACK
+              value: "1"
+            - name: HF_HUB_OFFLINE
+              value: "1"
+            - name: TRANSFORMERS_OFFLINE
+              value: "1"
+
+  - it: renders no args block when nothing sets an arg
+    asserts:
+      - notExists:
+          path: spec.predictor.model.args
+
+  - it: renders only max-num-seqs when that is the only arg
+    set:
+      cuda.instances.gpu1.maxNumSeqs: 2
+    asserts:
+      - equal:
+          path: spec.predictor.model.args
+          value:
+            - --max-num-seqs=2
+
+  - it: orders the served name, max-num-seqs and the tool flags
+    set:
+      cuda.instances.gpu1.model.name: friendly
+      cuda.instances.gpu1.maxNumSeqs: 4
+      cuda.instances.gpu1.toolCallParser: hermes
+    asserts:
+      - equal:
+          path: spec.predictor.model.args
+          value:
+            - --served-model-name=friendly
+            - --max-num-seqs=4
+            - --enable-auto-tool-choice
+            - --tool-call-parser=hermes
+
+  - it: adds no served name when model.name equals the instance name
+    set:
+      cuda.instances.gpu1.model.name: gpu1
+    asserts:
+      - notExists:
+          path: spec.predictor.model.args
+
+  - it: renders nothing when the type has no instances
+    set:
+      cuda.instances: null
+    asserts:
+      - hasDocuments:
+          count: 0

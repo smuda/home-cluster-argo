@@ -1,0 +1,208 @@
+suite: platform custom resources
+release:
+  name: cfg
+  namespace: okd-openshift-ai
+capabilities:
+  apiVersions:
+    - services.platform.opendatahub.io/v1alpha1/Auth
+    - services.platform.opendatahub.io/v1alpha1/GatewayConfig
+    - dscinitialization.opendatahub.io/v2/DSCInitialization
+    - datasciencecluster.opendatahub.io/v2/DataScienceCluster
+    - opendatahub.io/v1alpha/OdhDashboardConfig
+templates:
+  - templates/auth.yaml
+  - templates/dsci.yaml
+  - templates/dsc.yaml
+  - templates/gatewayconfig.yaml
+  - templates/odhdashboardconfig.yaml
+tests:
+  - it: sets Prune=false,Delete=false on Auth, DSCInitialization and DataScienceCluster
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-options"]
+          value: Prune=false,Delete=false
+        template: templates/auth.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-options"]
+          value: Prune=false,Delete=false
+        template: templates/dsci.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-options"]
+          value: Prune=false,Delete=false
+        template: templates/dsc.yaml
+
+  - it: leaves GatewayConfig and OdhDashboardConfig prunable
+    asserts:
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/sync-options"]
+        template: templates/gatewayconfig.yaml
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/sync-options"]
+        template: templates/odhdashboardconfig.yaml
+
+  - it: orders the Auth before the DSCInitialization and names it auth
+    template: templates/auth.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: auth
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/sync-wave: "-1"
+            argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+  - it: takes the Auth groups from values
+    template: templates/auth.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            adminGroups:
+              - github-cluster-admins
+            allowedGroups:
+              - github-cluster-admins
+
+  - it: passes overridden Auth groups through, replacing the list
+    template: templates/auth.yaml
+    set:
+      auth.adminGroups:
+        - admins
+      auth.allowedGroups:
+        - users
+        - admins
+    asserts:
+      - equal:
+          path: spec.adminGroups
+          value:
+            - admins
+      - equal:
+          path: spec.allowedGroups
+          value:
+            - users
+            - admins
+
+  - it: takes the applications namespace from values in the DSCInitialization and the dashboard config
+    set:
+      applicationsNamespace: other-apps
+    asserts:
+      - equal:
+          path: spec.applicationsNamespace
+          value: other-apps
+        template: templates/dsci.yaml
+      - equal:
+          path: metadata.namespace
+          value: other-apps
+        template: templates/odhdashboardconfig.yaml
+
+  - it: keeps monitoring and the trusted CA bundle off in the DSCInitialization
+    template: templates/dsci.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: default-dsci
+      - equal:
+          path: spec.applicationsNamespace
+          value: redhat-ods-applications
+      - equal:
+          path: spec.monitoring.managementState
+          value: Removed
+      - equal:
+          path: spec.trustedCABundle.managementState
+          value: Removed
+
+  - it: manages kserve and the dashboard, and removes the other 15 components explicitly
+    template: templates/dsc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: default-dsc
+      - equal:
+          path: spec.components
+          value:
+            kserve:
+              managementState: Managed
+              rawDeploymentServiceConfig: Headed
+              nim:
+                managementState: Removed
+              wva:
+                managementState: Removed
+              modelCache:
+                managementState: Removed
+            dashboard:
+              managementState: Managed
+            workbenches:
+              managementState: Removed
+            aipipelines:
+              managementState: Removed
+            kueue:
+              managementState: Removed
+            ray:
+              managementState: Removed
+            trustyai:
+              managementState: Removed
+            modelregistry:
+              managementState: Removed
+            trainingoperator:
+              managementState: Removed
+            feastoperator:
+              managementState: Removed
+            llamastackoperator:
+              managementState: Removed
+            ogx:
+              managementState: Removed
+            mlflowoperator:
+              managementState: Removed
+            trainer:
+              managementState: Removed
+            sparkoperator:
+              managementState: Removed
+            aigateway:
+              managementState: Removed
+            mcplifecycleoperator:
+              managementState: Removed
+
+  - it: switches a component on from values, and one the operator adds later
+    template: templates/dsc.yaml
+    set:
+      components.ray.managementState: Managed
+      components.newcomponent.managementState: Removed
+      components.kserve.managementState: Removed
+    asserts:
+      - equal:
+          path: spec.components.ray.managementState
+          value: Managed
+      - equal:
+          path: spec.components.newcomponent.managementState
+          value: Removed
+      - equal:
+          path: spec.components.kserve.managementState
+          value: Removed
+
+  - it: writes the GatewayConfig defaults the way the API server stores them
+    template: templates/gatewayconfig.yaml
+    asserts:
+      - equal:
+          path: spec
+          value:
+            ingressMode: OcpRoute
+            certificate:
+              type: OpenshiftDefaultIngress
+            cookie:
+              expire: 24h0m0s
+              refresh: 1h0m0s
+            authProxyTimeout: 5s
+
+  - it: keeps the dashboard config owned by Git and the telemetry and notebook controller off
+    template: templates/odhdashboardconfig.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["opendatahub.io/managed"]
+          value: "false"
+      - equal:
+          path: spec
+          value:
+            dashboardConfig:
+              disableTracking: true
+            notebookController:
+              enabled: false

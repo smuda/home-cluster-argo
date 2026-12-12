@@ -1,0 +1,368 @@
+suite: validation
+# Every case fails the render with a message that names the key path.
+# One case per rejection branch and message: inputs that the same
+# condition rejects with the same message are not repeated. Each
+# character group that a pattern excludes counts as its own condition.
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+templates:
+  - templates/validate.yaml
+tests:
+  - it: rejects an instance name that is not a DNS-1035 label
+    set:
+      cpu.instances.Upper.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.Upper: the instance name must be a DNS-1035 label of at most 51 characters"
+
+  - it: rejects a 52 character instance name (the Job name would pass 63)
+    set:
+      cpu.instances.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa: the instance name must be a DNS-1035 label of at most 51 characters"
+
+  - it: rejects a bad cuda instance name
+    set:
+      cuda.instances.Bad.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances.Bad: the instance name must be a DNS-1035 label of at most 51 characters"
+
+  - it: rejects the same name in cpu and cuda
+    set:
+      cpu.instances.dup.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      cuda.instances.dup.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.dup: the instance name is also used in cuda.instances; names must be unique across types"
+
+  - it: rejects a cpu instance that is not a map
+    set:
+      cpu.instances.oops: "just-a-string"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.oops must be a map of settings"
+
+  - it: rejects a cuda instance that is not a map
+    set:
+      cuda.instances.oops: 5
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances.oops must be a map of settings"
+
+  - it: rejects cpu.instances that is a list
+    set:
+      cpu.instances: ["a", "b"]
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances must be a map; remove instances with null"
+
+  - it: rejects cuda.instances that is a string
+    set:
+      cuda.instances: "just-a-string"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances must be a map; remove instances with null"
+
+  - it: requires a cpu model storageUri
+    set:
+      cpu.instances.nomodel.maxNumSeqs: 2
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.nomodel.model.storageUri is required"
+
+  - it: requires a cuda model storageUri
+    set:
+      cuda.instances.nomodel.model.name: "x"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances.nomodel.model.storageUri is required"
+
+  - it: rejects a storageUri pinned by tag instead of digest
+    set:
+      cpu.instances.pin.model.storageUri: "oci://registry.example.com/m/model:1.0"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a storageUri with a scheme other than oci
+    set:
+      cpu.instances.pin.model.storageUri: "https://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a storageUri whose digest is not 64 hex digits
+    set:
+      cpu.instances.pin.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a storageUri with a newline injecting a key
+    set:
+      cpu.instances.pin.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nargs: injected"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a storageUri containing a double quote
+    set:
+      cpu.instances.pin.model.storageUri: 'oci://r/"x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a storageUri containing a brace
+    set:
+      cpu.instances.pin.model.storageUri: 'oci://r/{x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a storageUri containing a hash
+    set:
+      cpu.instances.pin.model.storageUri: 'oci://r/x#y@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a storageUri containing a second at sign
+    set:
+      cpu.instances.pin.model.storageUri: 'oci://r/x@y@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a cuda storageUri pinned by tag
+    set:
+      cuda.instances.pin.model.storageUri: "oci://r/cuda:1.0"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances.pin.model.storageUri must be an oci:// URI pinned by digest (@sha256: and 64 hex digits)"
+
+  - it: rejects a model.name with a newline injecting a key
+    set:
+      cpu.instances.inj.model.name: "a\nb: injected"
+      cpu.instances.inj.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inj.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$"
+
+  - it: rejects a model.name with a leading dash
+    set:
+      cpu.instances.inj.model.name: "--evil"
+      cpu.instances.inj.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inj.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$"
+
+  - it: rejects a model.name containing a double quote
+    set:
+      cpu.instances.inj.model.name: 'a"b'
+      cpu.instances.inj.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inj.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$"
+
+  - it: rejects a model.name containing a brace
+    set:
+      cpu.instances.inj.model.name: 'a{b'
+      cpu.instances.inj.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inj.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$"
+
+  - it: rejects a model.name containing a dollar sign
+    set:
+      cpu.instances.inj.model.name: 'a$b'
+      cpu.instances.inj.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inj.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$"
+
+  - it: rejects a model.name containing a semicolon
+    set:
+      cpu.instances.inj.model.name: 'a;b'
+      cpu.instances.inj.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inj.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$"
+
+  - it: rejects a bad cuda model.name
+    set:
+      cuda.instances.inj.model.name: "a b"
+      cuda.instances.inj.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances.inj.model.name must match ^[A-Za-z0-9][A-Za-z0-9._/:-]*$"
+
+  - it: rejects cpu.defaults.model whatever it holds
+    set:
+      cpu.defaults.model: {"name": "shared"}
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.defaults.model is not allowed; set model under an instance"
+
+  - it: rejects cuda.defaults.model whatever it holds
+    set:
+      cuda.defaults.model: {"name": "shared"}
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.defaults.model is not allowed; set model under an instance"
+
+  - it: rejects maxModelLen that is not above zero
+    set:
+      cpu.instances.num.maxModelLen: 0
+      cpu.instances.num.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.num.maxModelLen must be a positive integer"
+
+  - it: rejects maxModelLen that is not a whole number
+    set:
+      cpu.instances.num.maxModelLen: 8.5
+      cpu.instances.num.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.num.maxModelLen must be a positive integer"
+
+  - it: rejects maxModelLen that is a string injecting an arg
+    set:
+      cpu.instances.num.maxModelLen: "1,--api-key=x"
+      cpu.instances.num.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.num.maxModelLen must be a positive integer"
+
+  - it: rejects maxModelLen 0 set in cpu.defaults
+    set:
+      cpu.defaults.maxModelLen: 0
+      cpu.instances.inh.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inh.maxModelLen must be a positive integer"
+
+  - it: rejects maxNumSeqs 0 set in cpu.defaults
+    set:
+      cpu.defaults.maxNumSeqs: 0
+      cpu.instances.inh.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inh.maxNumSeqs must be a positive integer"
+
+  - it: rejects toolCallParser "granite --foo" set in cpu.defaults
+    set:
+      cpu.defaults.toolCallParser: "granite --foo"
+      cpu.instances.inh.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.inh.toolCallParser must match ^[a-z0-9_-]+$"
+
+  - it: rejects kvCacheSpace that is not above zero
+    set:
+      cpu.instances.num.kvCacheSpace: 0
+      cpu.instances.num.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.num.kvCacheSpace must be a positive integer"
+
+  - it: rejects an unknown dtype
+    set:
+      cpu.instances.num.dtype: "auto --api-key=x"
+      cpu.instances.num.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.num.dtype must be one of auto, half, float16, bfloat16, float, float32"
+
+  - it: rejects cpu maxNumSeqs that is zero
+    set:
+      cpu.instances.num.maxNumSeqs: 0
+      cpu.instances.num.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.num.maxNumSeqs must be a positive integer"
+
+  - it: rejects cpu maxNumSeqs that is a bool
+    set:
+      cpu.instances.num.maxNumSeqs: true
+      cpu.instances.num.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.num.maxNumSeqs must be a positive integer"
+
+  - it: rejects cuda maxNumSeqs that is zero
+    set:
+      cuda.instances.gpu.maxNumSeqs: 0
+      cuda.instances.gpu.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances.gpu.maxNumSeqs must be a positive integer"
+
+  - it: rejects a toolCallParser outside the allowed characters
+    set:
+      cpu.instances.alpha.toolCallParser: "granite --foo"
+      cpu.instances.alpha.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.alpha.toolCallParser must match ^[a-z0-9_-]+$"
+
+  - it: rejects a toolCallParser that is not a string
+    set:
+      cpu.instances.alpha.toolCallParser: 5
+      cpu.instances.alpha.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cpu.instances.alpha.toolCallParser must match ^[a-z0-9_-]+$"
+
+  - it: rejects a cuda toolCallParser outside the allowed characters
+    set:
+      cuda.instances.gpu1.toolCallParser: "Granite"
+      cuda.instances.gpu1.model.storageUri: "oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "cuda.instances.gpu1.toolCallParser must match ^[a-z0-9_-]+$"
+
+  - it: rejects alerts.kvCacheUsage that is zero
+    set:
+      alerts.kvCacheUsage: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: "alerts.kvCacheUsage must be a number greater than 0 and at most 1"
+
+  - it: rejects alerts.kvCacheUsage above 1
+    set:
+      alerts.kvCacheUsage: 1.5
+    asserts:
+      - failedTemplate:
+          errorMessage: "alerts.kvCacheUsage must be a number greater than 0 and at most 1"
+
+  - it: rejects alerts.kvCacheUsage that is a string injecting PromQL
+    set:
+      alerts.kvCacheUsage: "0.9 or vector(1)"
+    asserts:
+      - failedTemplate:
+          errorMessage: "alerts.kvCacheUsage must be a number greater than 0 and at most 1"
+
+  - it: rejects alerts.timeToFirstTokenSeconds that is zero
+    set:
+      alerts.timeToFirstTokenSeconds: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: "alerts.timeToFirstTokenSeconds must be a positive number"
+
+  - it: rejects alerts.timeToFirstTokenSeconds that is a string injecting PromQL
+    set:
+      alerts.timeToFirstTokenSeconds: "1 or vector(1)"
+    asserts:
+      - failedTemplate:
+          errorMessage: "alerts.timeToFirstTokenSeconds must be a positive number"
+
+  - it: rejects alerts that is not a map
+    set:
+      alerts: "off"
+    asserts:
+      - failedTemplate:
+          errorMessage: "alerts must be a map"

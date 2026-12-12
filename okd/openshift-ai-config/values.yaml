@@ -1,0 +1,56 @@
+# Namespace the operator creates for the platform components. Must match
+# DSCInitialization spec.applicationsNamespace (immutable once set).
+applicationsNamespace: redhat-ods-applications
+
+# managementState per DataScienceCluster v2 component. kserve and
+# dashboard are Managed; the other 15 are Removed explicitly so a
+# component new to the operator does not silently turn on. Flip a value
+# to Managed to enable a component.
+components:
+  dashboard:
+    managementState: Managed
+  kserve:
+    managementState: Managed
+  workbenches:
+    managementState: Removed
+  aipipelines:
+    managementState: Removed
+  kueue:
+    managementState: Removed
+  ray:
+    managementState: Removed
+  trustyai:
+    managementState: Removed
+  modelregistry:
+    managementState: Removed
+  trainingoperator:
+    managementState: Removed
+  feastoperator:
+    managementState: Removed
+  llamastackoperator:
+    managementState: Removed
+  ogx:
+    managementState: Removed
+  mlflowoperator:
+    managementState: Removed
+  trainer:
+    managementState: Removed
+  sparkoperator:
+    managementState: Removed
+  aigateway:
+    managementState: Removed
+  mcplifecycleoperator:
+    managementState: Removed
+
+# Auth CR: who is admin and who may use the dashboard.
+# Group defined in cluster-admins/templates/custom-cluster-admin.yaml.
+# The operator default would be rhods-admins and system:authenticated.
+# allowedGroups controls dashboard access only. Inference access is RBAC
+# get on the InferenceService, checked by kube-rbac-proxy
+# (SubjectAccessReview), plus the per-InferenceService annotation
+# security.opendatahub.io/enable-auth: "true".
+auth:
+  adminGroups:
+    - github-cluster-admins
+  allowedGroups:
+    - github-cluster-admins

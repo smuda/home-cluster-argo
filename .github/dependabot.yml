@@ -73,3 +73,8 @@ updates:
     directory: /cluster-addons/kro
     schedule:
       interval: monthly
+
+  - package-ecosystem: helm
+    directory: /okd/openshift-ai-inference
+    schedule:
+      interval: monthly

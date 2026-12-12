@@ -1,0 +1,151 @@
+suite: CRD gating
+# Every object that needs an API renders only when it exists. Each test
+# names the APIs it provides; the cuda instance gives the cuda
+# templates something to render. The smoke check renders one Job per
+# instance, so two here.
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+templates:
+  - templates/cpu/inferenceservice.yaml
+  - templates/cpu/servingruntime.yaml
+  - templates/cuda/inferenceservice.yaml
+  - templates/cuda/servingruntime.yaml
+  - templates/smoke-check-job.yaml
+  - templates/prometheusrule.yaml
+set:
+  cuda.instances.gpu1.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+tests:
+  - it: renders no KServe, Job or PrometheusRule object without their APIs
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no InferenceService-gated object when only the InferenceService API is missing
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1alpha1/ServingRuntime
+        - monitoring.coreos.com/v1/PrometheusRule
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/cpu/inferenceservice.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/cuda/inferenceservice.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/smoke-check-job.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/servingruntime.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/servingruntime.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/prometheusrule.yaml
+
+  - it: renders no ServingRuntime-gated object when only the ServingRuntime API is missing
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1beta1/InferenceService
+        - monitoring.coreos.com/v1/PrometheusRule
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/cpu/servingruntime.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/cuda/servingruntime.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/inferenceservice.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/inferenceservice.yaml
+      - hasDocuments:
+          count: 2
+        template: templates/smoke-check-job.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/prometheusrule.yaml
+
+  - it: renders no PrometheusRule-gated object when only the PrometheusRule API is missing
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1beta1/InferenceService
+        - serving.kserve.io/v1alpha1/ServingRuntime
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/prometheusrule.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/inferenceservice.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/servingruntime.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/inferenceservice.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/servingruntime.yaml
+      - hasDocuments:
+          count: 2
+        template: templates/smoke-check-job.yaml
+
+  - it: renders templates/cpu/inferenceservice.yaml with its API
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1beta1/InferenceService
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/inferenceservice.yaml
+
+  - it: renders templates/cpu/servingruntime.yaml with its API
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1alpha1/ServingRuntime
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/servingruntime.yaml
+
+  - it: renders templates/cuda/inferenceservice.yaml with its API
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1beta1/InferenceService
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/inferenceservice.yaml
+
+  - it: renders templates/cuda/servingruntime.yaml with its API
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1alpha1/ServingRuntime
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/servingruntime.yaml
+
+  - it: renders templates/smoke-check-job.yaml with its API
+    capabilities:
+      apiVersions:
+        - serving.kserve.io/v1beta1/InferenceService
+    asserts:
+      - hasDocuments:
+          count: 2
+        template: templates/smoke-check-job.yaml
+
+  - it: renders templates/prometheusrule.yaml with its API
+    capabilities:
+      apiVersions:
+        - monitoring.coreos.com/v1/PrometheusRule
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/prometheusrule.yaml

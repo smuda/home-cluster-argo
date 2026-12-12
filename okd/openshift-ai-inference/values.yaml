@@ -1,0 +1,123 @@
+# Every setting is documented in okd/openshift-ai/docs/inference.md.
+
+# One block per model type. Each type has a ServingRuntime, a
+# defaults block and a map of instances. An instance renders its own
+# InferenceService, ServiceAccounts, Role, RoleBinding and smoke Job;
+# one NetworkPolicy covers every instance.
+cpu:
+  runtime:
+    # The ServingRuntime is a copy of the odh-model-controller
+    # rhoai-3.5 template. Only the image and imagePullPolicy differ.
+    # The image is a floating 3.5 tag, not a digest.
+    image: registry.redhat.io/rhaii/vllm-cpu-rhel9:3.5
+  # Every cpu instance starts from these settings; an instance
+  # overrides any key. Maps merge deeply, lists replace, and an empty
+  # value in an instance does not override a non-empty default.
+  defaults:
+    maxModelLen: 8192
+    dtype: bfloat16
+    # GiB, VLLM_CPU_KVCACHE_SPACE. Written as a string in the env.
+    kvCacheSpace: 4
+    # Request = limit keeps Guaranteed QoS. OCP overrides the CPU in
+    # values-ocp.yaml (see docs/inference.md). 15Gi leaves about 4Gi
+    # above the 10949Mi measured on OCP on 2026-11-30.
+    resources:
+      requests:
+        cpu: "6"
+        memory: 15Gi
+      limits:
+        cpu: "6"
+        memory: 15Gi
+    # Empty here. OCP overrides these in values-ocp.yaml.
+    tolerations: []
+    affinity: {}
+    startupProbe:
+      periodSeconds: 10
+      failureThreshold: 90
+      timeoutSeconds: 5
+    readinessProbe:
+      periodSeconds: 10
+      timeoutSeconds: 5
+    livenessProbe:
+      periodSeconds: 30
+      failureThreshold: 3
+      timeoutSeconds: 5
+  # Instance name -> settings. The name is the InferenceService name
+  # and the prefix of the predictor and client ServiceAccounts, the
+  # Role, the RoleBinding and the smoke Job. A DNS-1035 label of at
+  # most 51 characters (<name>-smoke-check stays within 63), unique
+  # across cpu and cuda; templates/_helpers.tpl enforces both.
+  # model.storageUri is required: an oci:// URI pinned by digest
+  # (@sha256: and 64 hex digits). model.name is the served model name
+  # and defaults to the instance name. defaults takes no model key.
+  # Every other key overrides the same key in defaults. A
+  # values-<type>.yaml removes an instance with <name>: null and a
+  # whole type with instances: null. Only null removes: {} merges into
+  # this map and keeps the instances.
+  instances:
+    granite-3-2-2b-instruct:
+      # The Route times out when the first token takes over 300 s and
+      # prefill runs at about 10 tokens/s on this CPU, so a prompt
+      # above about 2700 tokens fails through the Route. 4096 tokens
+      # cover that limit plus the output.
+      maxModelLen: 4096
+      # The 4 CPUs give the same total throughput however many
+      # requests run, so more than 2 in parallel only split it.
+      maxNumSeqs: 2
+      # vLLM's parser for Granite 3.x tool calls.
+      toolCallParser: granite
+      model:
+        # Tag 3.0 of rhai/modelcar-redhatai-granite-3-2-2b-instruct, pinned by
+        # manifest list digest. Red Hat Ecosystem Catalog.
+        storageUri: oci://registry.redhat.io/rhai/modelcar-redhatai-granite-3-2-2b-instruct@sha256:5dc2d3ce89a18a59da87c0f3103bf939b13b38db550bfdd61ce3d1a5e3706117
+
+cuda:
+  runtime:
+    # The ServingRuntime is a copy of the odh-model-controller
+    # rhoai-3.5 template. Only the image and imagePullPolicy differ.
+    # The image is a floating 3.5 tag, not a digest.
+    image: registry.redhat.io/rhaii/vllm-cuda-rhel9:3.5
+  # Same merge rules as cpu.defaults.
+  defaults:
+    resources:
+      limits:
+        nvidia.com/gpu: "1"
+    tolerations: []
+    affinity: {}
+    startupProbe:
+      periodSeconds: 10
+      failureThreshold: 90
+      timeoutSeconds: 5
+    readinessProbe:
+      periodSeconds: 10
+      timeoutSeconds: 5
+    livenessProbe:
+      periodSeconds: 30
+      failureThreshold: 3
+      timeoutSeconds: 5
+  # Same shape as cpu.instances.
+  instances: {}
+
+# Router timeout copied to the Route by odh-model-controller.
+routeTimeout: 5m
+
+# PrometheusRule for the predictors (okd/openshift-ai/docs/inference.md).
+# Rendered only where the PrometheusRule API exists.
+alerts:
+  enabled: true
+  # Fraction (0-1] of the KV cache in use.
+  kvCacheUsage: 0.9
+  # p95 time to first token. vLLM's histogram has buckets at 80, 160
+  # and 640 s, so 160 fires when more than 5% of first tokens in 15m
+  # took over 160 s, held for 15m. Requests cut off before their first
+  # token (for example by the router at routeTimeout) are not counted
+  # in vLLM's request counters or this histogram.
+  timeToFirstTokenSeconds: 160
+
+# PostSync smoke check: okd/openshift-ai/docs/inference.md.
+smokeCheck:
+  enabled: true
+  image:
+    repository: registry.access.redhat.com/ubi9/ubi
+    tag: "9.9"
+    pullPolicy: Always

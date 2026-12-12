@@ -1,0 +1,96 @@
+suite: per-instance ServiceAccounts and Roles
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+templates:
+  - templates/serviceaccount.yaml
+  - templates/role.yaml
+set:
+  cpu.instances.alpha.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  cuda.instances.gpu1.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+tests:
+  - it: creates a predictor and a client ServiceAccount per instance, cpu then cuda
+    asserts:
+      - hasDocuments:
+          count: 6
+        template: templates/serviceaccount.yaml
+      - equal:
+          path: metadata.name
+          value: alpha-predictor
+        template: templates/serviceaccount.yaml
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: alpha-client
+        template: templates/serviceaccount.yaml
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: granite-3-2-2b-instruct-predictor
+        template: templates/serviceaccount.yaml
+        documentIndex: 2
+      - equal:
+          path: metadata.name
+          value: gpu1-predictor
+        template: templates/serviceaccount.yaml
+        documentIndex: 4
+      - isKind:
+          of: ServiceAccount
+        template: templates/serviceaccount.yaml
+
+  - it: lets the client ServiceAccount get exactly its own InferenceService
+    asserts:
+      - hasDocuments:
+          count: 6
+        template: templates/role.yaml
+      - equal:
+          path: rules
+          value:
+            - apiGroups:
+                - serving.kserve.io
+              resources:
+                - inferenceservices
+              resourceNames:
+                - alpha
+              verbs:
+                - get
+        template: templates/role.yaml
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: alpha-client
+        template: templates/role.yaml
+        documentIndex: 0
+      - equal:
+          path: roleRef
+          value:
+            apiGroup: rbac.authorization.k8s.io
+            kind: Role
+            name: alpha-client
+        template: templates/role.yaml
+        documentIndex: 1
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: alpha-client
+              namespace: okd-openshift-ai-inference
+        template: templates/role.yaml
+        documentIndex: 1
+      - equal:
+          path: rules[0].resourceNames[0]
+          value: gpu1
+        template: templates/role.yaml
+        documentIndex: 4
+
+  - it: renders nothing when no type has instances
+    set:
+      cpu.instances: null
+      cuda.instances: null
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/serviceaccount.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/role.yaml

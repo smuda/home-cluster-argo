@@ -1,0 +1,145 @@
+suite: openshift-ai AppProject
+release:
+  name: start
+  namespace: argocd
+templates:
+  - templates/openshift-ai-appProject.yaml
+tests:
+  - it: renders nothing while no OpenShift AI chart is used
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders for the OpenShift AI operator chart alone
+    set:
+      openshiftAi.use: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders for the node feature discovery chart alone
+    set:
+      openshiftAiNodeFeatureDiscovery.use: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders for the GPU operator chart alone
+    set:
+      openshiftAiNvidiaGpuOperator.use: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders for the inference chart alone
+    set:
+      openshiftAiInference.use: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders with the OCP value file
+    values:
+      - ../values-ocp.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: is created before the Applications that use it, in the Argo CD namespace
+    set:
+      openshiftAi.use: true
+    asserts:
+      - isKind:
+          of: AppProject
+      - equal:
+          path: metadata.name
+          value: openshift-ai
+      - equal:
+          path: metadata.namespace
+          value: argocd
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-1"
+      - equal:
+          path: spec.sourceRepos
+          value:
+            - https://github.com/smuda/home-cluster-argo.git
+
+  - it: follows the Argo CD apps namespace
+    set:
+      openshiftAi.use: true
+      argo.common.apps_namespace: openshift-gitops
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: openshift-gitops
+
+  - it: allows exactly the cluster-scoped kinds the charts render
+    set:
+      openshiftAi.use: true
+    asserts:
+      - equal:
+          path: spec.clusterResourceWhitelist
+          value:
+            - group: ""
+              kind: Namespace
+            - group: dscinitialization.opendatahub.io
+              kind: DSCInitialization
+            - group: datasciencecluster.opendatahub.io
+              kind: DataScienceCluster
+            - group: services.platform.opendatahub.io
+              kind: GatewayConfig
+            - group: services.platform.opendatahub.io
+              kind: Auth
+            - group: nvidia.com
+              kind: ClusterPolicy
+
+  - it: allows exactly the namespaced kinds the charts render, including the PrometheusRule of the inference alerts
+    set:
+      openshiftAi.use: true
+    asserts:
+      - equal:
+          path: spec.namespaceResourceWhitelist
+          value:
+            - group: operators.coreos.com
+              kind: Subscription
+            - group: operators.coreos.com
+              kind: OperatorGroup
+            - group: opendatahub.io
+              kind: OdhDashboardConfig
+            - group: nfd.openshift.io
+              kind: NodeFeatureDiscovery
+            - group: serving.kserve.io
+              kind: ServingRuntime
+            - group: serving.kserve.io
+              kind: InferenceService
+            - group: ""
+              kind: ServiceAccount
+            - group: rbac.authorization.k8s.io
+              kind: Role
+            - group: rbac.authorization.k8s.io
+              kind: RoleBinding
+            - group: networking.k8s.io
+              kind: NetworkPolicy
+            - group: batch
+              kind: Job
+            - group: monitoring.coreos.com
+              kind: PrometheusRule
+
+  - it: allows deploying to exactly the five namespaces of the OpenShift AI charts
+    set:
+      openshiftAi.use: true
+    asserts:
+      - equal:
+          path: spec.destinations
+          value:
+            - namespace: redhat-ods-operator
+              server: https://kubernetes.default.svc
+            - namespace: redhat-ods-applications
+              server: https://kubernetes.default.svc
+            - namespace: openshift-nfd
+              server: https://kubernetes.default.svc
+            - namespace: okd-openshift-ai-inference
+              server: https://kubernetes.default.svc
+            - namespace: nvidia-gpu-operator
+              server: https://kubernetes.default.svc

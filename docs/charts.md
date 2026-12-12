@@ -64,6 +64,18 @@ values-docker-cache.yaml  # pull-through cache overlay (additive)
 Not every chart needs every file, but if a chart can run on a cluster
 type, it should have that type's value file (even if nearly empty).
 
+## OpenShift operator charts
+
+Charts under `okd/` are local, with no `upstream` dependency and no
+`Chart.lock`. An operator is a pair: `okd/<name>/` (OperatorGroup and
+Subscription, wave 0) and `okd/<name>-config/` (the operator's CRs,
+wave 10; the GPU `-config` is wave 11; `CreateNamespace=false`). CRs
+whose CRDs the
+operator installs are guarded with
+`.Capabilities.APIVersions.Has "<group>/<version>/<Kind>"` and the
+`-config` Application sets `syncPolicy.retry`. See
+`okd/openshift-ai/` for the worked example.
+
 ## Recipe: add a new cluster addon
 
 Say you want to add an addon `foo` that wraps an upstream chart.
@@ -106,10 +118,15 @@ Say you want to add an addon `foo` that wraps an upstream chart.
    ```shell
    helm dependency build cluster-addons/foo
    helm lint cluster-addons/foo
+   helm unittest cluster-addons/foo   # only if the chart has tests/
    ```
 
    CI (`.github/workflows/lint-test.yaml`) runs `helm dependency build`
-   + `helm lint` over **every** `Chart.yaml` on pull requests.
+   + `helm lint` over **every** `Chart.yaml` on pull requests. It also
+   runs `helm unittest` on every chart with a `tests/` directory
+   (needs the
+   [helm-unittest](https://github.com/helm-unittest/helm-unittest)
+   plugin) and the launcher test `hack/opencode-ocp_test.sh`.
 
 5. **Test on kind** with `make start-kind` (it tracks your branch), and
    confirm the Application syncs green in the Argo CD UI.

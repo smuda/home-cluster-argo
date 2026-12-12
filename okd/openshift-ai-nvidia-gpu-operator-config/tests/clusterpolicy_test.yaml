@@ -1,0 +1,100 @@
+suite: ClusterPolicy
+release:
+  name: gpu
+  namespace: nvidia-gpu-operator
+templates:
+  - templates/clusterpolicy.yaml
+tests:
+  - it: renders nothing without the ClusterPolicy API
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the gpu-cluster-policy, which Argo CD never prunes or deletes
+    capabilities:
+      apiVersions:
+        - nvidia.com/v1/ClusterPolicy
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ClusterPolicy
+      - equal:
+          path: metadata.name
+          value: gpu-cluster-policy
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/sync-options: Prune=false,Delete=false
+
+  - it: builds the driver in-cluster with the Driver Toolkit and the operator-managed driver
+    capabilities:
+      apiVersions:
+        - nvidia.com/v1/ClusterPolicy
+    asserts:
+      - equal:
+          path: spec.operator.use_ocp_driver_toolkit
+          value: true
+      - equal:
+          path: spec.driver.enabled
+          value: true
+      - equal:
+          path: spec.driver.useNvidiaDriverCRD
+          value: false
+
+  - it: enables the GPU stack components and the DCGM exporter ServiceMonitor
+    capabilities:
+      apiVersions:
+        - nvidia.com/v1/ClusterPolicy
+    asserts:
+      - equal:
+          path: spec.toolkit.enabled
+          value: true
+      - equal:
+          path: spec.devicePlugin.enabled
+          value: true
+      - equal:
+          path: spec.gfd.enabled
+          value: true
+      - equal:
+          path: spec.dcgmExporter.serviceMonitor.enabled
+          value: true
+      - equal:
+          path: spec.nodeStatusExporter.enabled
+          value: true
+
+  - it: leaves vGPU, GPUDirect Storage and gdrcopy off
+    capabilities:
+      apiVersions:
+        - nvidia.com/v1/ClusterPolicy
+    asserts:
+      - equal:
+          path: spec.vgpuManager.enabled
+          value: false
+      - equal:
+          path: spec.gds.enabled
+          value: false
+      - equal:
+          path: spec.gdrcopy.enabled
+          value: false
+      - equal:
+          path: spec.sandboxWorkloads.enabled
+          value: false
+
+  - it: rolls the daemonsets one node at a time and caps driver upgrades at one in parallel
+    capabilities:
+      apiVersions:
+        - nvidia.com/v1/ClusterPolicy
+    asserts:
+      - equal:
+          path: spec.daemonsets
+          value:
+            updateStrategy: RollingUpdate
+            rollingUpdate:
+              maxUnavailable: "1"
+      - equal:
+          path: spec.driver.upgradePolicy.maxParallelUpgrades
+          value: 1
+      - equal:
+          path: spec.driver.upgradePolicy.maxUnavailable
+          value: 25%

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: okd-openshift-ai-inference
+description: Granite on CPU behind an authenticated Route (OpenShift AI)
+
+type: application
+
+version: 1.0.0

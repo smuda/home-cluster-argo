@@ -1,0 +1,83 @@
+{{- include "inference.validate" . }}
+{{- if .Capabilities.APIVersions.Has "serving.kserve.io/v1beta1/InferenceService" }}
+{{- $n := 0 }}
+{{- range $key, $inst := (include "inference.instances" (dict "root" $ "type" "cuda") | fromYaml) }}
+{{- $ctx := dict "root" $ "type" "cuda" "key" $key }}
+{{- $s := include "inference.settings" $ctx | fromYaml }}
+{{- $served := include "inference.servedName" $ctx }}
+{{- if $n }}
+---
+{{- end }}
+{{- $n = add1 $n }}
+apiVersion: serving.kserve.io/v1beta1
+kind: InferenceService
+metadata:
+  name: {{ $key }}
+  labels:
+    # odh-model-controller creates the Route for this value.
+    networking.kserve.io/visibility: exposed
+  annotations:
+    serving.kserve.io/deploymentMode: Standard
+    # kube-rbac-proxy on 8443 and a reencrypt Route.
+    security.opendatahub.io/enable-auth: "true"
+    haproxy.router.openshift.io/timeout: {{ $.Values.routeTimeout | quote }}
+spec:
+  predictor:
+    # Nothing creates this ServiceAccount; see serviceaccount.yaml.
+    serviceAccountName: {{ $key }}-predictor
+    deploymentStrategy:
+      type: Recreate
+    {{- with $s.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $s.affinity }}
+    affinity:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    model:
+      modelFormat:
+        name: vLLM
+      runtime: vllm-cuda-runtime
+      storageUri: {{ $s.model.storageUri | quote }}
+      {{- if or (ne $served $key) $s.toolCallParser (not (kindIs "invalid" $s.maxNumSeqs)) }}
+      args:
+        {{- if ne $served $key }}
+        - {{ printf "--served-model-name=%s" $served | quote }}
+        {{- end }}
+        {{- if not (kindIs "invalid" $s.maxNumSeqs) }}
+        - {{ printf "--max-num-seqs=%d" (int64 $s.maxNumSeqs) | quote }}
+        {{- end }}
+        {{- with $s.toolCallParser }}
+        - "--enable-auto-tool-choice"
+        - {{ printf "--tool-call-parser=%s" . | quote }}
+        {{- end }}
+      {{- end }}
+      env:
+        - name: VLLM_NO_USAGE_STATS
+          value: "1"
+        - name: DO_NOT_TRACK
+          value: "1"
+        - name: HF_HUB_OFFLINE
+          value: "1"
+        - name: TRANSFORMERS_OFFLINE
+          value: "1"
+      resources:
+        {{- $s.resources | toYaml | nindent 8 }}
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8080
+        {{- $s.startupProbe | toYaml | nindent 8 }}
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8080
+        {{- $s.readinessProbe | toYaml | nindent 8 }}
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8080
+        {{- $s.livenessProbe | toYaml | nindent 8 }}
+{{- end }}
+{{- end }}

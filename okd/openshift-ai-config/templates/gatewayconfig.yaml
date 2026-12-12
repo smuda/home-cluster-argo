@@ -1,0 +1,16 @@
+{{- if .Capabilities.APIVersions.Has "services.platform.opendatahub.io/v1alpha1/GatewayConfig" }}
+apiVersion: services.platform.opendatahub.io/v1alpha1
+kind: GatewayConfig
+metadata:
+  name: default-gateway
+spec:
+  ingressMode: OcpRoute
+  certificate:
+    type: OpenshiftDefaultIngress
+  # Defaults written out in the form the API server stores them (Go
+  # Duration.String()), so Argo CD sees no diff against the live object.
+  cookie:
+    expire: 24h0m0s
+    refresh: 1h0m0s
+  authProxyTimeout: 5s
+{{- end }}

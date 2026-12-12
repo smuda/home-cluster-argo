@@ -1,0 +1,163 @@
+suite: PrometheusRule alerts
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+capabilities:
+  apiVersions:
+    - monitoring.coreos.com/v1/PrometheusRule
+templates:
+  - templates/prometheusrule.yaml
+tests:
+  - it: renders one rule group named after the release in the release namespace
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: apiVersion
+          value: monitoring.coreos.com/v1
+      - equal:
+          path: metadata.name
+          value: inf-alerts
+      - equal:
+          path: metadata.namespace
+          value: okd-openshift-ai-inference
+      - lengthEqual:
+          path: spec.groups
+          count: 1
+      - equal:
+          path: spec.groups[0].name
+          value: openshift-ai-inference.rules
+
+  - it: has the four alerts, all warnings, for one instance
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[0].alert
+          value: InferenceMetricsDown
+      - equal:
+          path: spec.groups[0].rules[1].alert
+          value: InferenceRequestsQueued
+      - equal:
+          path: spec.groups[0].rules[2].alert
+          value: InferenceKVCacheNearlyFull
+      - equal:
+          path: spec.groups[0].rules[3].alert
+          value: InferenceSlowFirstToken
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 4
+      - equal:
+          path: spec.groups[0].rules[0].labels.severity
+          value: warning
+      - equal:
+          path: spec.groups[0].rules[1].labels.severity
+          value: warning
+      - equal:
+          path: spec.groups[0].rules[2].labels.severity
+          value: warning
+      - equal:
+          path: spec.groups[0].rules[3].labels.severity
+          value: warning
+
+  - it: fires InferenceMetricsDown after 20m without a healthy target of the instance
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: absent(up{namespace="okd-openshift-ai-inference", job="granite-3-2-2b-instruct-metrics"} == 1)
+      - equal:
+          path: spec.groups[0].rules[0].for
+          value: 20m
+      - equal:
+          path: spec.groups[0].rules[0].labels.inferenceservice
+          value: granite-3-2-2b-instruct
+
+  - it: fires InferenceRequestsQueued when a job has waited requests for 10m
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[1].expr
+          value: max by (job) (vllm:num_requests_waiting{namespace="okd-openshift-ai-inference"}) > 0
+      - equal:
+          path: spec.groups[0].rules[1].for
+          value: 10m
+
+  - it: fires InferenceKVCacheNearlyFull above 0.9 for 10m by default
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[2].expr
+          value: max by (job) (vllm:kv_cache_usage_perc{namespace="okd-openshift-ai-inference"}) > 0.9
+      - equal:
+          path: spec.groups[0].rules[2].for
+          value: 10m
+
+  - it: fires InferenceSlowFirstToken when the p95 is over 160 s for 15m by default
+    asserts:
+      - equal:
+          path: spec.groups[0].rules[3].expr
+          value: histogram_quantile(0.95, sum by (job, le) (rate(vllm:time_to_first_token_seconds_bucket{namespace="okd-openshift-ai-inference"}[15m]))) > 160
+      - equal:
+          path: spec.groups[0].rules[3].for
+          value: 15m
+
+  - it: takes both thresholds from values, unquoted
+    set:
+      alerts.kvCacheUsage: 0.5
+      alerts.timeToFirstTokenSeconds: 30
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[2].expr
+          pattern: '> 0\.5$'
+      - matchRegex:
+          path: spec.groups[0].rules[3].expr
+          pattern: '\[15m\]\)\)\) > 30$'
+
+  - it: accepts a kvCacheUsage of 1 and a fractional time to first token
+    set:
+      alerts.kvCacheUsage: 1
+      alerts.timeToFirstTokenSeconds: 120.5
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[2].expr
+          pattern: '> 1$'
+      - matchRegex:
+          path: spec.groups[0].rules[3].expr
+          pattern: '> 120\.5$'
+
+  - it: adds one InferenceMetricsDown per instance of either type and one of each other alert
+    set:
+      cpu.instances.second.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      cuda.instances.gpu1.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 6
+      - equal:
+          path: spec.groups[0].rules[0].labels.inferenceservice
+          value: gpu1
+      - equal:
+          path: spec.groups[0].rules[1].labels.inferenceservice
+          value: granite-3-2-2b-instruct
+      - equal:
+          path: spec.groups[0].rules[2].labels.inferenceservice
+          value: second
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: absent(up{namespace="okd-openshift-ai-inference", job="gpu1-metrics"} == 1)
+      - equal:
+          path: spec.groups[0].rules[2].expr
+          value: absent(up{namespace="okd-openshift-ai-inference", job="second-metrics"} == 1)
+      - equal:
+          path: spec.groups[0].rules[3].alert
+          value: InferenceRequestsQueued
+
+  - it: renders no rule when alerts are disabled
+    set:
+      alerts.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no rule when there is no instance
+    set:
+      cpu.instances: null
+    asserts:
+      - hasDocuments:
+          count: 0

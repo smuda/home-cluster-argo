@@ -1,0 +1,83 @@
+suite: ServingRuntime
+release:
+  name: inf
+  namespace: okd-openshift-ai-inference
+capabilities:
+  apiVersions:
+    - serving.kserve.io/v1alpha1/ServingRuntime
+templates:
+  - templates/cpu/servingruntime.yaml
+  - templates/cuda/servingruntime.yaml
+tests:
+  - it: renders the cpu runtime once and no cuda runtime while cuda has no instance
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/servingruntime.yaml
+      - equal:
+          path: metadata.name
+          value: vllm-cpu-x86-runtime
+        template: templates/cpu/servingruntime.yaml
+      - equal:
+          path: spec.containers[0].image
+          value: registry.redhat.io/rhaii/vllm-cpu-rhel9:3.5
+        template: templates/cpu/servingruntime.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/cuda/servingruntime.yaml
+
+  - it: keeps the runtime a vLLM server on 8080 with the served name left to KServe
+    asserts:
+      - equal:
+          path: spec.containers[0].args
+          value:
+            - --port=8080
+            - --model=/mnt/models
+            - "--served-model-name={{.Name}}"
+        template: templates/cpu/servingruntime.yaml
+      - equal:
+          path: spec.containers[0].ports[0].containerPort
+          value: 8080
+        template: templates/cpu/servingruntime.yaml
+
+  - it: renders one runtime per type with its image, and keeps one runtime for several instances
+    set:
+      cpu.instances.extra.model.storageUri: oci://r/x@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      cuda.instances.gpu1.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      cuda.instances.gpu2.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/cpu/servingruntime.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/servingruntime.yaml
+      - equal:
+          path: metadata.name
+          value: vllm-cuda-runtime
+        template: templates/cuda/servingruntime.yaml
+      - equal:
+          path: spec.containers[0].image
+          value: registry.redhat.io/rhaii/vllm-cuda-rhel9:3.5
+        template: templates/cuda/servingruntime.yaml
+
+  - it: renders only the cuda runtime when only cuda has instances
+    set:
+      cpu.instances: null
+      cuda.instances.gpu1.model.storageUri: oci://r/cuda@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/cpu/servingruntime.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/cuda/servingruntime.yaml
+
+  - it: takes the runtime image from values
+    set:
+      cpu.runtime.image: example.test/vllm-cpu:9
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: example.test/vllm-cpu:9
+        template: templates/cpu/servingruntime.yaml
